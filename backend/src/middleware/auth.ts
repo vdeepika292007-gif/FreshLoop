@@ -1,0 +1,146 @@
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { env } from '../config/env.js';
+import { UnauthorizedError, ForbiddenError, BadRequestError } from './errorHandler.js';
+import { UserModel, IUser } from '../modules/auth/User.model.js';
+import { MembershipModel, IMembership, UserRole } from '../modules/organizations/Membership.model.js';
+import { OrganizationModel, IOrganization } from '../modules/organizations/Organization.model.js';
+
+// Extend Express Request
+declare global {
+  namespace Express {
+    interface Request {
+      user?: IUser;
+      membership?: IMembership;
+      organization?: IOrganization;
+    }
+  }
+}
+
+interface JwtPayload {
+  userId: string;
+  email: string;
+  iat?: number;
+  exp?: number;
+}
+
+export function signUserToken(user: IUser): string {
+  return jwt.sign(
+    { userId: user._id.toString(), email: user.email },
+    env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    let token: string | undefined;
+
+    // 1. Authorization header: Bearer <token>
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+    }
+    // 2. Cookie fallback
+    else if (req.cookies && req.cookies.freshloop_token) {
+      token = req.cookies.freshloop_token;
+    }
+
+    if (!token) {
+      throw new UnauthorizedError('Authentication token missing or invalid');
+    }
+
+    let decoded: JwtPayload;
+    try {
+      decoded = jwt.verify(token, env.JWT_SECRET) as JwtPayload;
+    } catch (err) {
+      throw new UnauthorizedError('Session expired or invalid token');
+    }
+
+    const user = await UserModel.findById(decoded.userId).exec();
+    if (!user) {
+      throw new UnauthorizedError('User account associated with session not found');
+    }
+
+    req.user = user;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function requireOrgMember(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new UnauthorizedError('Authentication required');
+    }
+
+    const orgId = (req.headers['x-organization-id'] || req.params.orgId || req.params.organizationId || req.query.orgId) as string;
+
+    if (!orgId) {
+      throw new BadRequestError('Organization context header (X-Organization-Id) is required');
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(orgId)) {
+      throw new BadRequestError('Invalid organization identifier format');
+    }
+
+    const organization = await OrganizationModel.findById(orgId).exec();
+    if (!organization) {
+      throw new ForbiddenError('Organization not found or access denied');
+    }
+
+    const membership = await MembershipModel.findOne({
+      organizationId: organization._id,
+      userId: req.user._id,
+      status: 'active',
+    }).exec();
+
+    if (!membership) {
+      throw new ForbiddenError('You are not an active member of this organization');
+    }
+
+    req.organization = organization;
+    req.membership = membership;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+const ROLE_RANKS: Record<UserRole, number> = {
+  viewer: 1,
+  staff: 2,
+  manager: 3,
+  admin: 4,
+  owner: 5,
+};
+
+export function requireRole(minimumRoleOrRoles: UserRole | UserRole[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      if (!req.membership) {
+        throw new ForbiddenError('Organization membership required');
+      }
+
+      const userRole = req.membership.role;
+
+      if (Array.isArray(minimumRoleOrRoles)) {
+        if (!minimumRoleOrRoles.includes(userRole)) {
+          throw new ForbiddenError(`Action requires one of the following roles: ${minimumRoleOrRoles.join(', ')}`);
+        }
+      } else {
+        const requiredRank = ROLE_RANKS[minimumRoleOrRoles];
+        const userRank = ROLE_RANKS[userRole] || 0;
+        if (userRank < requiredRank) {
+          throw new ForbiddenError(`Action requires minimum role '${minimumRoleOrRoles}', but your role is '${userRole}'`);
+        }
+      }
+
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}

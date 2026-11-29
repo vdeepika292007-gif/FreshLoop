@@ -1,0 +1,199 @@
+import React, { useState, useEffect } from 'react';
+import { ArrowLeftRight, Search, Filter, Download, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { Alert } from '../components/ui/Alert';
+import { useAuth } from '../features/auth/AuthContext';
+import { api } from '../lib/api';
+import { StockMovement } from '../lib/types';
+
+export default function StockMovementsPage() {
+  const { activeOrg } = useAuth();
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const fetchMovements = async () => {
+    if (!activeOrg) return;
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (typeFilter !== 'all') params.append('type', typeFilter);
+      params.append('page', page.toString());
+      params.append('limit', '25');
+
+      const res = await api.get<any>(`/v1/stock-movements?${params.toString()}`);
+      setMovements(res.data || []);
+      setTotalPages(res.pagination?.totalPages || 1);
+    } catch (err: any) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMovements();
+  }, [activeOrg?.id, typeFilter, page]);
+
+  const handleExportCSV = () => {
+    if (movements.length === 0) return;
+    const headers = ['Movement ID,Type,Ingredient,Batch Lot,Quantity,Unit,Reason,Recorded By,Date'];
+    const rows = movements.map((m) =>
+      `"${m.id}","${m.type}","${m.ingredientName || ''}","${m.batchNumber || ''}",${m.quantity},"${m.unit}","${m.reason.replace(/"/g, '""')}","${m.actorName || ''}","${m.occurredAt}"`
+    );
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `freshloop-stock-movements-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
+            Stock Movement Ledger
+          </h1>
+          <p className="text-xs text-charcoal-500 mt-0.5">
+            Immutable audit record of all receiving, usages, adjustments, and waste deductions.
+          </p>
+        </div>
+
+        <Button variant="outline" size="sm" onClick={handleExportCSV}>
+          <Download className="w-4 h-4 mr-1.5" />
+          Export Movements CSV
+        </Button>
+      </div>
+
+      {/* Filter Bar */}
+      <Card className="p-4">
+        <div className="flex items-center gap-2 overflow-x-auto">
+          <span className="text-xs font-semibold text-charcoal-600 mr-1">Movement Type:</span>
+          {['all', 'receive', 'use', 'adjust', 'waste'].map((t) => (
+            <button
+              key={t}
+              onClick={() => {
+                setTypeFilter(t);
+                setPage(1);
+              }}
+              className={`text-xs px-3 py-1.5 rounded-full capitalize font-medium transition-colors ${
+                typeFilter === t
+                  ? 'bg-forest-700 text-white shadow-xs'
+                  : 'bg-gray-100 text-charcoal-600 hover:bg-gray-200'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {/* Movements Table */}
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm text-charcoal-700">
+            <thead className="text-xs text-charcoal-500 uppercase bg-gray-50 border-b border-gray-100">
+              <tr>
+                <th className="py-3 px-4">Type</th>
+                <th className="py-3 px-4">Ingredient</th>
+                <th className="py-3 px-4">Batch Lot #</th>
+                <th className="py-3 px-4">Quantity</th>
+                <th className="py-3 px-4">Reason / Reference</th>
+                <th className="py-3 px-4">Operator</th>
+                <th className="py-3 px-4">Occurred At</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-xs text-charcoal-400">
+                    Loading movement history...
+                  </td>
+                </tr>
+              ) : movements.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-xs text-charcoal-400">
+                    No stock movements recorded for this filter.
+                  </td>
+                </tr>
+              ) : (
+                movements.map((m) => (
+                  <tr key={m.id} className="hover:bg-gray-50/50">
+                    <td className="py-3 px-4">
+                      <Badge
+                        variant={
+                          m.type === 'receive'
+                            ? 'success'
+                            : m.type === 'use'
+                            ? 'info'
+                            : m.type === 'waste'
+                            ? 'danger'
+                            : 'warning'
+                        }
+                        size="sm"
+                      >
+                        {m.type.toUpperCase()}
+                      </Badge>
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-charcoal-900">
+                      {m.ingredientName}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs text-forest-700">
+                      {m.batchNumber || 'N/A'}
+                    </td>
+                    <td className="py-3 px-4 font-mono font-semibold text-xs text-charcoal-900">
+                      {m.type === 'receive' ? '+' : '-'}{m.quantity} {m.unit}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-charcoal-600 max-w-xs truncate">
+                      {m.reason}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-charcoal-600">
+                      {m.actorName}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-charcoal-500 whitespace-nowrap">
+                      {new Date(m.occurredAt).toLocaleString()}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              Previous
+            </Button>
+            <span className="text-xs text-charcoal-500">
+              Page {page} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
