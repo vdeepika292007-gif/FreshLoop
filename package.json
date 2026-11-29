@@ -1,0 +1,25 @@
+{
+  "name": "freshloop-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FreshLoop — Intelligent food-inventory and waste-intelligence platform",
+  "scripts": {
+    "start:backend": "npm --prefix backend start",
+    "start:frontend": "npm --prefix frontend preview",
+    "start:ai": "python ai-service/run.py",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:ai": "python ai-service/run.py",
+    "seed": "npm --prefix backend run seed",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "test:ai": "pytest ai-service/tests",
+    "test": "npm run test:backend && npm run test:frontend && npm run test:ai"
+  },
+  "keywords": ["freshloop", "inventory", "food-waste", "sustainability"],
+  "author": "FreshLoop Team",
+  "license": "UNLICENSED"
+}
