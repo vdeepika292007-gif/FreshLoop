@@ -41,19 +41,26 @@ FreshLoop operates under strict, non-negotiable food-safety restrictions:
 
 ---
 
-## 3. Demo Workspace Credentials
+## 3. Demo Workspace Credentials & Sample Data Reference
 
-A comprehensive, realistic demo kitchen workspace has been seeded into MongoDB:
+A realistic, interconnected demo restaurant workspace (**Green Valley Bistro [Sample Kitchen]**) is seeded into MongoDB (`mongodb://127.0.0.1:27017/freshloop`, stored in `E:\FreshLoop\data\db`).
 
-| Field | Demo Credential |
-|-------|-----------------|
-| **Sign-In URL** | [http://localhost:5173/login](http://localhost:5173/login) |
-| **Email** | `demo@freshloop.io` |
-| **Password** | `Password123!` |
-| **Workspace** | Green Valley Bistro [Sample Kitchen] |
-| **Role** | Owner |
+### One-Click Demo Access
+Open [http://localhost:5173/login](http://localhost:5173/login) and click **Explore Green Valley Bistro Demo**, or sign in with any of the role accounts below:
 
-*You can also click **"Get Started"** to create a fresh workspace for your team.*
+| Role | Name | Email | Password |
+|------|------|-------|----------|
+| **Owner** | Chef Gordon [Demo] | `demo@freshloop.io` | `Password123!` |
+| **Manager** | Meera Nair [Demo Manager] | `manager.demo@freshloop.io` | `Password123!` |
+| **Kitchen Staff** | Rohan Verma [Demo Chef] | `staff.demo@freshloop.io` | `Password123!` |
+
+### Seeded Sample Dataset & Where It Lives
+- **Dataset Contents:** `20` ingredients, `5` fictional suppliers, `2` branches, `26` inventory batches (`21` active, `5` depleted), `82` stock movements, `16` food waste events, `1` recipe mapping, and `3` pre-computed advisory insights.
+- **Seed Logic:** `backend/src/utils/seedHelper.ts` (`seedOrganizationData`) and `backend/src/utils/seedDemoData.ts` (`npm --prefix backend run seed`).
+- **Demo APIs:** `POST /api/v1/auth/demo-login` (`backend/src/modules/auth/auth.routes.ts`) and `POST /api/v1/organizations/:orgId/seed-demo` (`backend/src/modules/organizations/organization.routes.ts`).
+- **UI Controls:** **Explore Green Valley Bistro Demo** (`frontend/src/pages/LoginPage.tsx`), **Load Sample Kitchen Data** (`frontend/src/pages/DashboardPage.tsx`), and **Reset Demo Data** (`frontend/src/components/layout/AppLayout.tsx`).
+
+*You can also click **"Get Started"** to create a fresh, isolated workspace for your own restaurant.*
 
 ---
 

@@ -1,4 +1,6 @@
 import express, { Express } from 'express';
+import path from 'path';
+import fs from 'fs';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -85,6 +87,25 @@ export function createApp(): Express {
   app.use('/api/v1/suppliers', supplierRouter);
   app.use('/api/v1/audit', auditRouter);
   app.use('/api/v1/recipes', recipeRouter);
+
+  // Serve built frontend bundle on localhost:4000 for unified single-server usage
+  if (env.NODE_ENV !== 'test') {
+    const frontendDist = path.resolve(process.cwd(), '../frontend/dist');
+    const fallbackDist = path.resolve(process.cwd(), 'frontend/dist');
+    const distDir = fs.existsSync(path.join(frontendDist, 'index.html'))
+      ? frontendDist
+      : fs.existsSync(path.join(fallbackDist, 'index.html'))
+      ? fallbackDist
+      : null;
+
+    if (distDir) {
+      app.use(express.static(distDir));
+      app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/api')) return next();
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  }
 
   // Central error handler
   app.use(errorHandler);

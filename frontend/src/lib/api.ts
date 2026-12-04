@@ -71,17 +71,26 @@ export async function apiRequest<T>(
     body = await response.json();
   } catch (err) {
     if (!response.ok) {
+      if (response.status >= 500) {
+        throw new ApiError(
+          `Server or proxy error (HTTP ${response.status}). Ensure the Node.js backend (port 4000) and MongoDB are running.`,
+          response.status
+        );
+      }
       throw new ApiError(`HTTP error ${response.status}`, response.status);
     }
     return {} as T;
   }
 
   if (!response.ok) {
-    const errorMsg = body?.message || body?.error || `Request failed with status ${response.status}`;
+    const detailMsg = Array.isArray(body?.details) && body.details.length > 0
+      ? body.details.map((d: any) => d?.message).filter(Boolean).join(', ')
+      : '';
+    const errorMsg = detailMsg || body?.message || body?.error || `Request failed with status ${response.status}`;
     throw new ApiError(errorMsg, response.status, body?.details);
   }
 
-  return (body.data !== undefined ? body.data : body) as T;
+  return body as T;
 }
 
 export const api = {

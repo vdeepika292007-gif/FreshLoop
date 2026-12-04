@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Leaf, ShieldCheck } from 'lucide-react';
+import { Leaf, ShieldCheck, Sparkles } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
@@ -8,13 +8,31 @@ import { api } from '../lib/api';
 import { useAuth } from '../features/auth/AuthContext';
 
 export default function SignupPage() {
-  const { signup } = useAuth();
+  const { signup, login } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleDemoLogin = async () => {
+    setError(null);
+    setIsDemoLoading(true);
+    try {
+      const res = await api.post<{
+        token: string;
+        user: any;
+        organizations: any[];
+      }>('/v1/auth/demo-login', {});
+      login(res.token, res.user, res.organizations);
+    } catch (err: any) {
+      setError(err.message || 'Unable to launch demo restaurant right now.');
+    } finally {
+      setIsDemoLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,8 +144,31 @@ export default function SignupPage() {
             </div>
           </form>
 
-          <div className="mt-6 border-t border-gray-100 pt-4 text-center">
-            <p className="text-xs text-charcoal-600">
+          <div className="mt-6 border-t border-gray-100 pt-5 space-y-4">
+            <div className="p-4 rounded-xl bg-forest-50/70 border border-forest-200 text-left space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-forest-900">Want to explore first?</span>
+                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                  Sample Data
+                </span>
+              </div>
+              <p className="text-xs text-forest-800 leading-relaxed">
+                Enter <strong>Green Valley Bistro [Sample Kitchen]</strong> without creating an account.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="w-full bg-white border-forest-300 text-forest-900 hover:bg-forest-100"
+                onClick={handleDemoLogin}
+                isLoading={isDemoLoading}
+              >
+                <Sparkles className="w-4 h-4 mr-1.5 text-amber-500" />
+                Explore Green Valley Bistro Demo
+              </Button>
+            </div>
+
+            <p className="text-xs text-charcoal-600 text-center">
               Already have an account?{' '}
               <Link to="/login" className="font-semibold text-forest-600 hover:text-forest-700">
                 Sign in
