@@ -42,11 +42,14 @@ export default function BatchesPage() {
   const [batchDetail, setBatchDetail] = useState<any | null>(null);
 
   // Receive Form
+  const [customIngredientMode, setCustomIngredientMode] = useState(false);
+  const [customIngName, setCustomIngName] = useState('');
+  const [customIngCategory, setCustomIngCategory] = useState('Produce');
   const [receiveData, setReceiveData] = useState({
     ingredientId: '',
     batchNumber: '',
     receivedQuantity: '',
-    unit: '',
+    unit: 'kg',
     location: 'Main Walk-in Cooler',
     supplier: '',
     deliveryReference: '',
@@ -107,13 +110,41 @@ export default function BatchesPage() {
 
   const handleReceiveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!receiveData.ingredientId || !receiveData.receivedQuantity) return;
+    if (!receiveData.receivedQuantity) return;
+    if (!customIngredientMode && !receiveData.ingredientId) return;
+    if (customIngredientMode && !customIngName.trim()) return;
+
     setIsSubmitting(true);
     setError(null);
 
     try {
+      let targetIngredientId = receiveData.ingredientId;
+      let targetUnit = receiveData.unit || 'kg';
+
+      if (customIngredientMode) {
+        const trimmedName = customIngName.trim();
+        const existing = ingredients.find(
+          (i) => !i.archivedAt && i.name.toLowerCase() === trimmedName.toLowerCase()
+        );
+        if (existing) {
+          targetIngredientId = existing.id;
+          targetUnit = existing.baseUnit;
+        } else {
+          const ingRes = await api.post<any>('/v1/ingredients', {
+            name: trimmedName,
+            category: customIngCategory,
+            baseUnit: targetUnit,
+            supplier: receiveData.supplier || undefined,
+            defaultUnitCost: receiveData.unitCost ? Number(receiveData.unitCost) : 0,
+          });
+          targetIngredientId = ingRes.data.id;
+        }
+      }
+
       await api.post('/v1/batches', {
         ...receiveData,
+        ingredientId: targetIngredientId,
+        unit: targetUnit,
         receivedQuantity: Number(receiveData.receivedQuantity),
         unitCost: receiveData.unitCost ? Number(receiveData.unitCost) : undefined,
         operatorRecordedDate: receiveData.operatorRecordedDate
@@ -123,11 +154,13 @@ export default function BatchesPage() {
 
       setSuccessMsg('Stock batch received into inventory and logged to movement ledger.');
       setIsReceiveModalOpen(false);
+      setCustomIngName('');
+      setCustomIngredientMode(false);
       setReceiveData({
         ingredientId: '',
         batchNumber: '',
         receivedQuantity: '',
-        unit: '',
+        unit: 'kg',
         location: 'Main Walk-in Cooler',
         supplier: '',
         deliveryReference: '',
@@ -433,22 +466,83 @@ export default function BatchesPage() {
 
             <form onSubmit={handleReceiveSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-charcoal-700 mb-1">
-                  Select Ingredient *
-                </label>
-                <select
-                  required
-                  value={receiveData.ingredientId}
-                  onChange={(e) => handleIngredientChange(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
-                >
-                  <option value="">-- Choose an ingredient --</option>
-                  {ingredients.filter((i) => !i.archivedAt).map((ing) => (
-                    <option key={ing.id} value={ing.id}>
-                      {ing.name} ({ing.category} - {ing.baseUnit})
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-charcoal-700">
+                    {customIngredientMode ? 'New Ingredient Name *' : 'Select Ingredient *'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !customIngredientMode;
+                      setCustomIngredientMode(next);
+                      if (next && !receiveData.unit) {
+                        setReceiveData({ ...receiveData, unit: 'kg' });
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-forest-700 hover:underline"
+                  >
+                    {customIngredientMode ? '← Choose from list' : '+ Type new ingredient'}
+                  </button>
+                </div>
+
+                {customIngredientMode ? (
+                  <div className="space-y-2.5 p-3 rounded-lg bg-forest-50/50 border border-forest-200">
+                    <Input
+                      required
+                      placeholder="Type ingredient name (e.g. Tomatoes)"
+                      value={customIngName}
+                      onChange={(e) => setCustomIngName(e.target.value)}
+                    />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-charcoal-700 mb-1">Category</label>
+                        <select
+                          value={customIngCategory}
+                          onChange={(e) => setCustomIngCategory(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-300 rounded-md"
+                        >
+                          {['Produce', 'Dairy', 'Meat & Poultry', 'Seafood', 'Bakery', 'Dry Goods & Grains', 'Beverages', 'Frozen', 'Other'].map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-charcoal-700 mb-1">Unit</label>
+                        <select
+                          value={receiveData.unit || 'kg'}
+                          onChange={(e) => setReceiveData({ ...receiveData, unit: e.target.value })}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-300 rounded-md"
+                        >
+                          {['kg', 'g', 'liters', 'ml', 'count', 'boxes', 'packs'].map((u) => (
+                            <option key={u} value={u}>{u}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <select
+                    required
+                    value={receiveData.ingredientId}
+                    onChange={(e) => {
+                      if (e.target.value === '__new__') {
+                        setCustomIngredientMode(true);
+                        if (!receiveData.unit) setReceiveData({ ...receiveData, unit: 'kg' });
+                      } else {
+                        handleIngredientChange(e.target.value);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
+                  >
+                    <option value="">-- Choose an ingredient --</option>
+                    {ingredients.filter((i) => !i.archivedAt).map((ing) => (
+                      <option key={ing.id} value={ing.id}>
+                        {ing.name} ({ing.category} - {ing.baseUnit})
+                      </option>
+                    ))}
+                    <option value="__new__">+ Type a new ingredient...</option>
+                  </select>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

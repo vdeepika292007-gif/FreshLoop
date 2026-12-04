@@ -99,7 +99,7 @@ export default function DashboardPage() {
   const isBrandNewOrg = 
     data?.activeBatchesCount === 0 && 
     data?.totalIngredientsCount === 0 && 
-    data?.recentMovements.length === 0;
+    (data?.recentMovements?.length ?? 0) === 0;
 
   return (
     <div className="space-y-6">

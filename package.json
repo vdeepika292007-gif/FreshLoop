@@ -4,6 +4,8 @@
   "private": true,
   "description": "FreshLoop — Intelligent food-inventory and waste-intelligence platform",
   "scripts": {
+    "start": "node start-freshloop.mjs",
+    "dev": "node start-freshloop.mjs",
     "start:backend": "npm --prefix backend start",
     "start:frontend": "npm --prefix frontend preview",
     "start:ai": "python ai-service/run.py",
