@@ -5,8 +5,11 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 import { Alert } from '../components/ui/Alert';
+import { PageHeader } from '../components/ui/PageHeader';
+import { WorkflowStepper } from '../components/ui/WorkflowStepper';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
+import { formatCurrency } from '../lib/format';
 import { WasteEvent, Ingredient, InventoryBatch } from '../lib/types';
 
 const WASTE_REASONS = [
@@ -20,7 +23,8 @@ const WASTE_REASONS = [
 ];
 
 export default function WasteEventsPage() {
-  const { activeOrg } = useAuth();
+  const { activeOrg, hasPermission } = useAuth();
+  const canViewCost = hasPermission('reports:view') || hasPermission('purchasing:view');
   const [wasteEvents, setWasteEvents] = useState<WasteEvent[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [batches, setBatches] = useState<InventoryBatch[]>([]);
@@ -35,6 +39,7 @@ export default function WasteEventsPage() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [wasteStep, setWasteStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     ingredientId: '',
@@ -85,9 +90,8 @@ export default function WasteEventsPage() {
     });
   };
 
-  const handleLogWasteSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.ingredientId || !formData.quantity) return;
+  const handleLogWasteSubmit = async () => {
+    if (isSubmitting || !formData.ingredientId || !formData.quantity) return;
     setIsSubmitting(true);
     setError(null);
 
@@ -100,6 +104,7 @@ export default function WasteEventsPage() {
 
       setSuccessMsg('Food waste incident logged to records and movement ledger.');
       setIsModalOpen(false);
+      setWasteStep(0);
       setFormData({
         ingredientId: '',
         batchId: '',
@@ -108,6 +113,7 @@ export default function WasteEventsPage() {
         reason: 'Spoilage',
         notes: '',
       });
+      window.dispatchEvent(new Event('freshloop:data-updated'));
       fetchData();
     } catch (err: any) {
       setError(err.message || 'Failed to record waste');
@@ -139,27 +145,30 @@ export default function WasteEventsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
-            Food Waste Tracking
-          </h1>
-          <p className="text-xs text-charcoal-500 mt-0.5">
-            Log, classify, and audit food loss across kitchen stations, preparation, and plate returns.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportCSV}>
-            <Download className="w-4 h-4 mr-1.5" />
-            Export CSV
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            Log Food Waste
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Waste & Leftovers"
+        technicalSubtitle="Food Waste Tracking"
+        description="Log, classify, and audit food loss across kitchen stations, preparation, and plate returns."
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={handleExportCSV}>
+              <Download className="w-4 h-4 mr-1.5" />
+              Export CSV
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setWasteStep(0);
+                setIsModalOpen(true);
+              }}
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Log Food Waste
+            </Button>
+          </div>
+        }
+      />
 
       {error && <Alert variant="danger">{error}</Alert>}
       {successMsg && <Alert variant="success">{successMsg}</Alert>}
@@ -299,106 +308,184 @@ export default function WasteEventsPage() {
         )}
       </Card>
 
-      {/* Modal: Log Waste */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 border border-gray-200">
-            <h3 className="text-lg font-bold text-charcoal-900 mb-1">Log Food Waste Incident</h3>
-            <p className="text-xs text-charcoal-500 mb-4">
-              Record spoiled, trimmed, or overproduced food. Linking to a batch lot automatically deducts stock and logs the movement ledger.
-            </p>
+      {/* Guided 3-Step Modal: Log Waste */}
+      {isModalOpen && (() => {
+        const selectedIng = ingredients.find((i) => i.id === formData.ingredientId);
+        const selectedBatch = availableBatchesForIngredient.find((b) => b.id === formData.batchId);
+        const unitCost = selectedBatch?.unitCost || selectedIng?.defaultUnitCost || 0;
+        const estCost = unitCost > 0 && Number(formData.quantity) > 0 ? Math.round(unitCost * Number(formData.quantity) * 100) / 100 : null;
 
-            <form onSubmit={handleLogWasteSubmit} className="space-y-4">
+        return (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-gray-200 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-charcoal-700 mb-1">
-                  Ingredient Discarded *
-                </label>
-                <select
-                  required
-                  value={formData.ingredientId}
-                  onChange={(e) => handleIngredientSelect(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
-                >
-                  <option value="">-- Choose ingredient --</option>
-                  {ingredients.filter((i) => !i.archivedAt).map((ing) => (
-                    <option key={ing.id} value={ing.id}>
-                      {ing.name} ({ing.category} - {ing.baseUnit})
-                    </option>
-                  ))}
-                </select>
+                <h3 className="text-lg font-bold text-charcoal-900">Log Food Waste</h3>
+                <p className="text-xs text-charcoal-500 mt-0.5">
+                  Linking to a batch lot deducts stock and records the movement ledger automatically.
+                </p>
               </div>
 
-              {formData.ingredientId && availableBatchesForIngredient.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold text-charcoal-700 mb-1">
-                    Specific Active Batch Lot (Optional)
-                  </label>
-                  <select
-                    value={formData.batchId}
-                    onChange={(e) => setFormData({ ...formData, batchId: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
-                  >
-                    <option value="">General Prep / Unassigned Lot</option>
-                    {availableBatchesForIngredient.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.batchNumber} — {b.currentQuantity} {b.unit} available ({b.location})
-                      </option>
-                    ))}
-                  </select>
+              <WorkflowStepper
+                steps={[
+                  { id: 'item', label: 'Select Item', description: 'Ingredient & batch' },
+                  { id: 'details', label: 'Quantity & Reason', description: 'Amount & notes' },
+                  { id: 'review', label: 'Review & Confirm', description: 'Verify before saving' },
+                ]}
+                currentStepIndex={wasteStep}
+                onStepClick={setWasteStep}
+              />
+
+              {wasteStep === 0 && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-charcoal-700 mb-1">
+                      Ingredient Discarded *
+                    </label>
+                    <select
+                      required
+                      value={formData.ingredientId}
+                      onChange={(e) => handleIngredientSelect(e.target.value)}
+                      className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
+                    >
+                      <option value="">-- Choose ingredient --</option>
+                      {ingredients.filter((i) => !i.archivedAt).map((ing) => (
+                        <option key={ing.id} value={ing.id}>
+                          {ing.name} ({ing.category} - {ing.baseUnit})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {formData.ingredientId && availableBatchesForIngredient.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-charcoal-700 mb-1">
+                        Specific Active Batch Lot (Optional)
+                      </label>
+                      <select
+                        value={formData.batchId}
+                        onChange={(e) => setFormData({ ...formData, batchId: e.target.value })}
+                        className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
+                      >
+                        <option value="">General Prep / Unassigned Lot</option>
+                        {availableBatchesForIngredient.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.batchNumber} — {b.currentQuantity} {b.unit} available ({b.location})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!formData.ingredientId}
+                      onClick={() => setWasteStep(1)}
+                    >
+                      Continue
+                    </Button>
+                  </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <Input
-                  label={`Quantity Discarded (${formData.unit || 'unit'}) *`}
-                  type="number"
-                  step="any"
-                  min="0.001"
-                  required
-                  placeholder="e.g. 2.5"
-                  value={formData.quantity}
-                  onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-                />
+              {wasteStep === 1 && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input
+                      label={`Quantity Discarded (${formData.unit || 'unit'}) *`}
+                      type="number"
+                      step="any"
+                      min="0.001"
+                      required
+                      placeholder="e.g. 2.5"
+                      value={formData.quantity}
+                      onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
+                    />
 
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-charcoal-700">Reason Category *</label>
-                  <select
-                    value={formData.reason}
-                    onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
-                  >
-                    {WASTE_REASONS.map((r) => (
-                      <option key={r} value={r}>{r}</option>
-                    ))}
-                  </select>
+                    <div className="space-y-1">
+                      <label className="block text-xs font-semibold text-charcoal-700">Reason Category *</label>
+                      <select
+                        value={formData.reason}
+                        onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+                        className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
+                      >
+                        {WASTE_REASONS.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-charcoal-700 mb-1">
+                      Operational Details / Notes (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formData.notes}
+                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                      placeholder="e.g. Broken vacuum seal; trimmed outer bruised leaves"
+                      className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
+                    />
+                  </div>
+
+                  <div className="flex justify-between gap-2 pt-2 border-t border-gray-100">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setWasteStep(0)}>
+                      Back
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!formData.quantity || Number(formData.quantity) <= 0}
+                      onClick={() => setWasteStep(2)}
+                    >
+                      Review Waste
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div>
-                <label className="block text-xs font-semibold text-charcoal-700 mb-1">
-                  Operational Details / Notes
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  placeholder="e.g. Broken vacuum seal; trimmed outer bruised leaves"
-                  className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="danger" size="sm" isLoading={isSubmitting}>
-                  Confirm Waste Record
-                </Button>
-              </div>
-            </form>
+              {wasteStep === 2 && (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-1.5 text-xs">
+                    <div>
+                      Item: <strong>{selectedIng?.name}</strong>
+                      {selectedBatch && <span className="text-gray-500 ml-1">({selectedBatch.batchNumber})</span>}
+                    </div>
+                    <div>
+                      Quantity: <strong>{formData.quantity} {formData.unit}</strong> &bull; Reason: <strong>{formData.reason}</strong>
+                    </div>
+                    {canViewCost && estCost !== null && (
+                      <div>
+                        Estimated Cost Impact: <strong>{formatCurrency(estCost, activeOrg?.currency || 'INR')}</strong>
+                      </div>
+                    )}
+                    {formData.notes && <div className="text-gray-600">Notes: {formData.notes}</div>}
+                  </div>
+                  <div className="flex justify-between gap-2 pt-2 border-t border-gray-100">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setWasteStep(1)}>
+                      Back
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      isLoading={isSubmitting}
+                      onClick={handleLogWasteSubmit}
+                    >
+                      Confirm Waste Record
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

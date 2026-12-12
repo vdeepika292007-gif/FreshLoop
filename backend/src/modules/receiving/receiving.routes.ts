@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ReceivingCheckModel, RESOLUTION_STATUSES } from './ReceivingCheck.model.js';
 import { PurchaseModel } from '../purchases/Purchase.model.js';
 import { requireAuth, requireOrgMember, requirePermission } from '../../middleware/auth.js';
-import { BadRequestError, NotFoundError } from '../../middleware/errorHandler.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../middleware/errorHandler.js';
 import { getAuthOrgId, getAuthUserId } from '../../utils/orgScope.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
 
@@ -80,6 +80,15 @@ receivingRouter.post('/', requirePermission('receiving:check'), async (req: Requ
       const purchase = await PurchaseModel.findOne({ _id: data.purchaseId, organizationId: orgId }).lean().exec();
       if (!purchase) throw new NotFoundError('Purchase not found in this organization');
       purchaseIdObj = purchase._id as mongoose.Types.ObjectId;
+      const existingCheck = await ReceivingCheckModel.findOne({
+        organizationId: orgId,
+        purchaseId: purchaseIdObj,
+      })
+        .lean()
+        .exec();
+      if (existingCheck) {
+        throw new ConflictError('A receiving check has already been recorded for this delivery');
+      }
       supplierIdObj = supplierIdObj || (purchase.supplierId as mongoose.Types.ObjectId | undefined);
       resolvedSupplierName = purchase.supplierName;
       resolvedInvoiceNumber = resolvedInvoiceNumber || purchase.invoiceNumber;

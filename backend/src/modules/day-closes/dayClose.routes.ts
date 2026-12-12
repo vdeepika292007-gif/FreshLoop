@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { DayCloseModel } from './DayClose.model.js';
 import { BranchModel } from '../branches/Branch.model.js';
 import { requireAuth, requireOrgMember, requirePermission } from '../../middleware/auth.js';
-import { BadRequestError } from '../../middleware/errorHandler.js';
+import { BadRequestError, ConflictError } from '../../middleware/errorHandler.js';
 import { getAuthOrgId, getAuthUserId } from '../../utils/orgScope.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
 
@@ -73,6 +73,18 @@ dayCloseRouter.post('/', requirePermission('day_close:draft'), async (req: Reque
     } else {
       const defaultBranch = await BranchModel.findOne({ organizationId: orgId, isDefault: true }).lean().exec();
       if (defaultBranch) branchObjId = defaultBranch._id as mongoose.Types.ObjectId;
+    }
+
+    const existingRecord = await DayCloseModel.findOne({
+      organizationId: orgId,
+      branchId: branchObjId,
+      closeDate: data.closeDate,
+    })
+      .lean()
+      .exec();
+
+    if (existingRecord && existingRecord.status === 'submitted') {
+      throw new ConflictError(`Day Close for ${data.closeDate} has already been submitted`);
     }
 
     const updateFields: Record<string, any> = {

@@ -7,6 +7,8 @@ import { Badge } from '../components/ui/Badge';
 import { Alert } from '../components/ui/Alert';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
+import { WorkflowStepper } from '../components/ui/WorkflowStepper';
 import { PermissionGate } from '../components/ui/PermissionGate';
 import { api } from '../lib/api';
 import { Ingredient } from '../lib/types';
@@ -118,20 +120,19 @@ export default function SpotCountPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">Blind Spot-Count</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Expected quantities stay hidden until physical counts are entered, ensuring unbiased kitchen audits.
-          </p>
-        </div>
-        <PermissionGate permission="spot_count:manage">
-          <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            Start Spot-Count
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title="Count Stock"
+        technicalSubtitle="Blind Spot-Count"
+        description="Expected quantities stay hidden throughout your draft count so physical audits remain unbiased."
+        actions={
+          <PermissionGate permission="spot_count:manage">
+            <Button size="sm" onClick={() => setIsCreateOpen(true)}>
+              <Plus className="w-4 h-4 mr-1.5" />
+              Start Stock Count
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       {error && <Alert variant="danger">{error}</Alert>}
       {success && <Alert variant="success">{success}</Alert>}
@@ -154,36 +155,53 @@ export default function SpotCountPage() {
               const val = inputs[i.ingredientId]?.countedQty ?? i.countedQty;
               return val !== null && val !== undefined && String(val).trim() !== '';
             });
+            const countedItems = c.items.filter((i: any) => {
+              const val = inputs[i.ingredientId]?.countedQty ?? i.countedQty;
+              return val !== null && val !== undefined && String(val).trim() !== '';
+            }).length;
+            const stepIndex = c.status === 'confirmed' ? 2 : c.status === 'submitted' ? 1 : 0;
             return (
               <Card key={c.id}>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle>{c.title}</CardTitle>
-                    <p className="text-xs text-gray-500 mt-0.5">{c.items.length} ingredients</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={c.status === 'confirmed' ? 'success' : c.status === 'submitted' ? 'info' : 'warning'}>
-                      {c.status === 'submitted' ? 'AWAITING REVIEW' : c.status.toUpperCase()}
-                    </Badge>
-                    {c.status === 'draft' && (
-                      <>
-                        <Button size="sm" variant="outline" onClick={() => handleSaveCounts(c)}>
-                          Save Draft
-                        </Button>
-                        {allEntered && (
-                          <Button size="sm" variant="primary" onClick={() => handleSubmitForReview(c)}>
-                            Submit for Review
+                <CardHeader className="space-y-3">
+                  <div className="flex flex-row items-center justify-between">
+                    <div>
+                      <CardTitle>{c.title}</CardTitle>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {countedItems} of {c.items.length} items counted
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={c.status === 'confirmed' ? 'success' : c.status === 'submitted' ? 'info' : 'warning'}>
+                        {c.status === 'submitted' ? 'AWAITING REVIEW' : c.status.toUpperCase()}
+                      </Badge>
+                      {c.status === 'draft' && (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => handleSaveCounts(c)}>
+                            Save Draft
                           </Button>
-                        )}
-                      </>
-                    )}
-                    {c.status === 'submitted' && (
-                      <Button size="sm" variant="primary" onClick={() => handleConfirm(c.id)}>
-                        <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                        Confirm Adjustments
-                      </Button>
-                    )}
+                          {allEntered && (
+                            <Button size="sm" variant="primary" onClick={() => handleSubmitForReview(c)}>
+                              Submit for Review
+                            </Button>
+                          )}
+                        </>
+                      )}
+                      {c.status === 'submitted' && (
+                        <Button size="sm" variant="primary" onClick={() => handleConfirm(c.id)}>
+                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                          Confirm Adjustments
+                        </Button>
+                      )}
+                    </div>
                   </div>
+                  <WorkflowStepper
+                    steps={[
+                      { id: 'draft', label: 'Enter Physical Counts', description: 'Expected stock hidden' },
+                      { id: 'submitted', label: 'Review Variances', description: 'Compare expected vs actual' },
+                      { id: 'confirmed', label: 'Confirmed', description: 'Ledger adjusted' },
+                    ]}
+                    currentStepIndex={stepIndex}
+                  />
                 </CardHeader>
                 <CardContent>
                   <div className="overflow-x-auto">

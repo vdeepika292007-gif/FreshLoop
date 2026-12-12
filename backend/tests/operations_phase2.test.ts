@@ -339,5 +339,49 @@ describe('Phase 2: Documents, Purchasing, Receiving, Spot-Count & Day Close', ()
       .set('X-Organization-Id', orgAId);
     expect(list.status).toBe(200);
     expect(list.body.data[0].priorComparison.salesDelta).toBe(4500);
+
+    // Duplicate Day Close submission for an already-submitted date is blocked (409)
+    const dupDayClose = await request(app)
+      .post('/api/v1/day-closes')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .set('X-Organization-Id', orgAId)
+      .send({ closeDate: '2026-12-08', salesTotal: 99999, status: 'submitted' });
+    expect(dupDayClose.status).toBe(409);
+  });
+
+  it('6. Duplicate receiving check for the same purchaseId is blocked (409)', async () => {
+    const pRes = await request(app)
+      .post('/api/v1/purchases')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .set('X-Organization-Id', orgAId)
+      .send({
+        supplierName: 'Fresh Produce Co',
+        invoiceNumber: 'INV-P4-DUP',
+        lineItems: [{ rawName: 'Tomatoes', ingredientId: paneerId, quantity: 10, unit: 'kg', rate: 60 }],
+      });
+    expect(pRes.status).toBe(201);
+    const pid = pRes.body.data.id;
+
+    const r1 = await request(app)
+      .post('/api/v1/receiving')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .set('X-Organization-Id', orgAId)
+      .send({
+        purchaseId: pid,
+        supplierName: 'Fresh Produce Co',
+        items: [{ itemName: 'Tomatoes', billedQty: 10, receivedQty: 10, unit: 'kg' }],
+      });
+    expect(r1.status).toBe(201);
+
+    const r2 = await request(app)
+      .post('/api/v1/receiving')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .set('X-Organization-Id', orgAId)
+      .send({
+        purchaseId: pid,
+        supplierName: 'Fresh Produce Co',
+        items: [{ itemName: 'Tomatoes', billedQty: 10, receivedQty: 9, unit: 'kg' }],
+      });
+    expect(r2.status).toBe(409);
   });
 });

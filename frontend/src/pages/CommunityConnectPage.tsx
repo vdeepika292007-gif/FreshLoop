@@ -25,6 +25,7 @@ import { Modal } from '../components/ui/Modal';
 import { StatCard } from '../components/ui/StatCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PermissionGate } from '../components/ui/PermissionGate';
+import { WorkflowStepper } from '../components/ui/WorkflowStepper';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
@@ -61,6 +62,7 @@ export default function CommunityConnectPage() {
 
   // Publish Surplus Modal
   const [isPublishOpen, setIsPublishOpen] = useState(false);
+  const [publishStep, setPublishStep] = useState(0);
   const [foodName, setFoodName] = useState('');
   const [foodCategory, setFoodCategory] = useState('Cooked Meals');
   const [description, setDescription] = useState('');
@@ -680,48 +682,183 @@ export default function CommunityConnectPage() {
         </div>
       )}
 
-      {/* Publish Surplus Modal */}
-      <Modal isOpen={isPublishOpen} onClose={() => setIsPublishOpen(false)} title="Publish Eligible Surplus Food" size="lg">
+      {/* Guided 3-Step Publish Surplus Modal */}
+      <Modal
+        isOpen={isPublishOpen}
+        onClose={() => {
+          setIsPublishOpen(false);
+          setPublishStep(0);
+        }}
+        title="Publish Eligible Surplus Food"
+        size="lg"
+      >
         <div className="space-y-4">
-          <Alert variant="warning">
-            FreshLoop does not automatically declare food safe to eat. You are responsible for reviewing storage, temperature, and handling eligibility before publishing.
-          </Alert>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Food Name" required value={foodName} onChange={(e) => setFoodName(e.target.value)} placeholder="e.g. Vegetable Pulao & Dal" />
-            <Select
-              label="Food Category"
-              value={foodCategory}
-              onChange={(e) => setFoodCategory(e.target.value)}
-              options={[
-                { value: 'Cooked Meals', label: 'Cooked Meals' },
-                { value: 'Dry Rations', label: 'Dry Rations' },
-                { value: 'Produce', label: 'Produce' },
-                { value: 'Bakery', label: 'Bakery' },
-                { value: 'Dairy', label: 'Dairy' },
-              ]}
-            />
-            <Input label="Quantity" type="number" step="any" required value={quantityAvailable} onChange={(e) => setQuantityAvailable(e.target.value)} />
-            <Input label="Unit" required value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="portions / kg / packets" />
-            <Input label="Prepared At" type="datetime-local" required value={preparedAt} onChange={(e) => setPreparedAt(e.target.value)} />
-            <Input label="Available Until" type="datetime-local" required value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
-            <Input label="Pickup Address" required value={address} onChange={(e) => setAddress(e.target.value)} />
-            <Input label="City" required value={city} onChange={(e) => setCity(e.target.value)} />
-            <Input label="Storage Info" required value={storageInfo} onChange={(e) => setStorageInfo(e.target.value)} />
-            <Input label="Contact Person" required value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} />
-          </div>
-          <Textarea label="Description & Collection Instructions" value={description} onChange={(e) => setDescription(e.target.value)} />
-          <label className="flex items-start gap-2 text-xs text-charcoal-800 bg-forest-50 p-3 rounded-lg border border-forest-200 cursor-pointer">
-            <input type="checkbox" checked={operatorReviewed} onChange={(e) => setOperatorReviewed(e.target.checked)} className="mt-0.5" />
-            <span>
-              I confirm our kitchen team has reviewed this listing’s preparation time, storage conditions, and local food-safety eligibility requirements.
-            </span>
-          </label>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => handleCreateListing(false)}>Save Draft</Button>
-            <Button type="button" variant="primary" disabled={!operatorReviewed} onClick={() => handleCreateListing(true)}>
-              Confirm &amp; Publish
-            </Button>
-          </div>
+          <WorkflowStepper
+            steps={[
+              { id: 'food', label: 'Food & Quantity', description: 'Item, amount & unit' },
+              { id: 'pickup', label: 'Timing & Pickup', description: 'Deadline & address' },
+              { id: 'review', label: 'Safety Review & Publish', description: 'Preview & confirm' },
+            ]}
+            currentStepIndex={publishStep}
+            onStepClick={setPublishStep}
+          />
+
+          {publishStep === 0 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Food Name *"
+                  required
+                  value={foodName}
+                  onChange={(e) => setFoodName(e.target.value)}
+                  placeholder="e.g. Vegetable Pulao & Dal"
+                />
+                <Select
+                  label="Food Category *"
+                  value={foodCategory}
+                  onChange={(e) => setFoodCategory(e.target.value)}
+                  options={[
+                    { value: 'Cooked Meals', label: 'Cooked Meals' },
+                    { value: 'Dry Rations', label: 'Dry Rations' },
+                    { value: 'Produce', label: 'Produce' },
+                    { value: 'Bakery', label: 'Bakery' },
+                    { value: 'Dairy', label: 'Dairy' },
+                  ]}
+                />
+                <Input
+                  label="Quantity Available *"
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  required
+                  value={quantityAvailable}
+                  onChange={(e) => setQuantityAvailable(e.target.value)}
+                />
+                <Input
+                  label="Unit *"
+                  required
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  placeholder="portions / kg / packets"
+                />
+              </div>
+              <Textarea
+                label="Description & Collection Instructions"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setIsPublishOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!foodName.trim() || !quantityAvailable || Number(quantityAvailable) <= 0 || !unit.trim()}
+                  onClick={() => setPublishStep(1)}
+                >
+                  Continue to Timing &amp; Pickup
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {publishStep === 1 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Prepared At *"
+                  type="datetime-local"
+                  required
+                  value={preparedAt}
+                  onChange={(e) => setPreparedAt(e.target.value)}
+                />
+                <Input
+                  label="Available Until *"
+                  type="datetime-local"
+                  required
+                  value={availableUntil}
+                  onChange={(e) => setAvailableUntil(e.target.value)}
+                />
+                <Input
+                  label="Pickup Address *"
+                  required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                />
+                <Input label="City *" required value={city} onChange={(e) => setCity(e.target.value)} />
+                <Input
+                  label="Storage Info *"
+                  required
+                  value={storageInfo}
+                  onChange={(e) => setStorageInfo(e.target.value)}
+                />
+                <Input
+                  label="Contact Person *"
+                  required
+                  value={contactPerson}
+                  onChange={(e) => setContactPerson(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-between gap-2">
+                <Button type="button" variant="outline" onClick={() => setPublishStep(0)}>
+                  Back
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!address.trim() || !city.trim() || !storageInfo.trim() || !contactPerson.trim()}
+                  onClick={() => setPublishStep(2)}
+                >
+                  Preview &amp; Safety Review
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {publishStep === 2 && (
+            <div className="space-y-4">
+              <Alert variant="warning">
+                FreshLoop does not automatically declare food safe to eat. You are responsible for reviewing storage,
+                temperature, and handling eligibility before publishing.
+              </Alert>
+              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-xs space-y-1">
+                <div>
+                  Listing Preview: <strong>{foodName}</strong> ({foodCategory}) &mdash;{' '}
+                  <strong>
+                    {quantityAvailable} {unit}
+                  </strong>
+                </div>
+                <div>
+                  Pickup: {address}, {city} &bull; Contact: {contactPerson}
+                </div>
+                <div className="text-gray-600">Storage: {storageInfo}</div>
+              </div>
+              <label className="flex items-start gap-2 text-xs text-charcoal-800 bg-forest-50 p-3 rounded-lg border border-forest-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={operatorReviewed}
+                  onChange={(e) => setOperatorReviewed(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  I confirm our kitchen team has reviewed this listing’s preparation time, storage conditions, and local
+                  food-safety eligibility requirements.
+                </span>
+              </label>
+              <div className="flex justify-between gap-2">
+                <Button type="button" variant="outline" onClick={() => setPublishStep(1)}>
+                  Back
+                </Button>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => handleCreateListing(false)}>
+                    Save Draft
+                  </Button>
+                  <Button type="button" variant="primary" disabled={!operatorReviewed} onClick={() => handleCreateListing(true)}>
+                    Confirm &amp; Publish
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 
