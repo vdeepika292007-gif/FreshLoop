@@ -620,4 +620,110 @@ describe('Community Connect: Two-Sided Restaurant <-> NGO Ecosystem', () => {
       .send({ verificationStatus: 'verified' });
     expect(ngoSelfVerify.status).toBe(403);
   });
+
+  it('9. Location sharing rejects invalid/inaccurate coordinates, throttles duplicates, audits consent & expires stale sessions', async () => {
+    const pub = await request(app)
+      .post('/api/v1/community/listings')
+      .set('Authorization', `Bearer ${rest1Token}`)
+      .set('X-Organization-Id', rest1Id)
+      .send({
+        foodName: 'Phase 7 Tracked Meal',
+        foodCategory: 'Cooked Meals',
+        quantityAvailable: 10,
+        unit: 'portions',
+        preparedAt: new Date().toISOString(),
+        availableUntil: new Date(Date.now() + 6 * 3600000).toISOString(),
+        pickupLocation: { address: '42 100ft Rd', city: 'Bengaluru', area: 'Indiranagar', coordinates: { lat: 12.9716, lng: 77.6412 } },
+        storageInfo: 'Hot-held > 63C',
+        contactPerson: 'Chef Aarav',
+        operatorReviewed: true,
+        publishNow: true,
+      });
+    const reqCreate = await request(app)
+      .post('/api/v1/community/ngo/requests')
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({
+        listingId: pub.body.data.id,
+        requestedQuantity: 5,
+        preferredPickupTime: new Date(Date.now() + 3600000).toISOString(),
+      });
+    const trackReqId = reqCreate.body.data.id;
+
+    await request(app)
+      .patch(`/api/v1/community/requests/${trackReqId}/respond`)
+      .set('Authorization', `Bearer ${rest1Token}`)
+      .set('X-Organization-Id', rest1Id)
+      .send({ decision: 'approve', approvedQuantity: 5 });
+
+    // Null-island (0, 0) & >5km inaccuracy rejected
+    const badZero = await request(app)
+      .post(`/api/v1/community/ngo/requests/${trackReqId}/location`)
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({ lat: 0, lng: 0 });
+    expect(badZero.status).toBe(400);
+
+    const badAcc = await request(app)
+      .post(`/api/v1/community/ngo/requests/${trackReqId}/location`)
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({ lat: 12.975, lng: 77.64, accuracyMeters: 9000 });
+    expect(badAcc.status).toBe(400);
+
+    // Valid location starts sharing & audits consent
+    const loc1 = await request(app)
+      .post(`/api/v1/community/ngo/requests/${trackReqId}/location`)
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({ lat: 12.975, lng: 77.64, accuracyMeters: 20 });
+    expect(loc1.status).toBe(200);
+    expect(loc1.body.data.tracking.isLocationSharingActive).toBe(true);
+
+    // Immediate duplicate update within 5s is throttled
+    const loc2 = await request(app)
+      .post(`/api/v1/community/ngo/requests/${trackReqId}/location`)
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({ lat: 12.975, lng: 77.64, accuracyMeters: 20 });
+    expect(loc2.status).toBe(200);
+    expect(loc2.body.throttled).toBe(true);
+
+    // Manual stop logs consent stop audit event
+    const stopRes = await request(app)
+      .post(`/api/v1/community/ngo/requests/${trackReqId}/location/stop`)
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({});
+    expect(stopRes.status).toBe(200);
+    expect(stopRes.body.data.tracking.isLocationSharingActive).toBe(false);
+
+    const consentAudit = await AuditEventModel.find({
+      organizationId: ngo1Id,
+      entityId: trackReqId,
+      action: { $in: ['LOCATION_SHARING_STARTED', 'LOCATION_SHARING_STOPPED'] },
+    })
+      .lean()
+      .exec();
+    expect(consentAudit.length).toBeGreaterThanOrEqual(2);
+
+    // Stale >30m location auto-expires on GET /collections/:id
+    await CommunityRequestModel.updateOne(
+      { _id: trackReqId },
+      {
+        $set: {
+          'tracking.isLocationSharingActive': true,
+          'tracking.latestLocation': { lat: 12.975, lng: 77.64, updatedAt: new Date(Date.now() - 35 * 60000) },
+        },
+      }
+    ).exec();
+
+    const staleCheck = await request(app)
+      .get(`/api/v1/community/collections/${trackReqId}`)
+      .set('Authorization', `Bearer ${rest1Token}`)
+      .set('X-Organization-Id', rest1Id);
+    expect(staleCheck.status).toBe(200);
+    expect(staleCheck.body.data.locationFreshness).toBe('expired');
+    expect(staleCheck.body.data.tracking.isLocationSharingActive).toBe(false);
+  });
 });

@@ -1405,34 +1405,76 @@ communityRouter.patch(
 // request; sharing stops automatically upon collection completion/cancellation.
 // ============================================================================
 
-// Shared collection detail view (only owning restaurant OR owning NGO)
+const LOCATION_STALE_AFTER_MS = 10 * 60 * 1000; // 10 minutes
+const LOCATION_EXPIRE_AFTER_MS = 30 * 60 * 1000; // 30 minutes
+const LOCATION_THROTTLE_MS = 5 * 1000; // 5 seconds minimum between writes
+
+// Shared collection detail view (only owning restaurant OR owning NGO with permission)
 communityRouter.get('/collections/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const orgId = getAuthOrgId(req);
+    const orgType = req.organization!.organizationType;
+    const requiredPerm = orgType === 'ngo' || orgType === 'community_org' ? 'ngo:browse' : 'community:view';
+    const perms = req.membership ? (await import('../../config/permissions.js')).getPermissionsForRole(req.membership.role, orgType) : [];
+    if (!perms.includes(requiredPerm as any)) {
+      throw new ForbiddenError('You do not have permission to view collection tracking');
+    }
+
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid collection ID');
 
     const requestDoc = await CommunityRequestModel.findOne({
       _id: id,
       $or: [{ restaurantOrgId: orgId }, { ngoOrgId: orgId }],
-    })
-      .lean()
-      .exec();
+    }).exec();
 
     if (!requestDoc) {
       throw new NotFoundError('Collection transaction not found or access denied');
     }
 
-    const listing = await CommunityListingModel.findById(requestDoc.listingId)
-      .select('quantityAvailable quantityRemaining availableUntil pickupLocation storageInfo collectionInstructions contactPerson')
-      .lean()
-      .exec();
+    // Auto-expire stale location-sharing sessions (> 30 mins without update)
+    const nowMs = Date.now();
+    let locationFreshness: 'fresh' | 'stale' | 'expired' | 'inactive' = 'inactive';
+    if (requestDoc.tracking?.isLocationSharingActive && requestDoc.tracking.latestLocation?.updatedAt) {
+      const ageMs = nowMs - new Date(requestDoc.tracking.latestLocation.updatedAt).getTime();
+      if (ageMs > LOCATION_EXPIRE_AFTER_MS) {
+        requestDoc.tracking.isLocationSharingActive = false;
+        requestDoc.tracking.stoppedAt = new Date();
+        requestDoc.tracking.stopReason = 'Location session expired due to inactivity';
+        await requestDoc.save();
+        locationFreshness = 'expired';
+      } else if (ageMs > LOCATION_STALE_AFTER_MS) {
+        locationFreshness = 'stale';
+      } else {
+        locationFreshness = 'fresh';
+      }
+    }
 
+    const [listing, ngoOrg] = await Promise.all([
+      CommunityListingModel.findById(requestDoc.listingId)
+        .select('quantityAvailable quantityRemaining availableUntil pickupLocation storageInfo collectionInstructions contactPerson')
+        .lean()
+        .exec(),
+      OrganizationModel.findById(requestDoc.ngoOrgId)
+        .select('location.city location.address location.coordinates')
+        .lean()
+        .exec(),
+    ]);
+
+    const obj = requestDoc.toObject();
     res.json({
       success: true,
       data: {
-        ...requestDoc,
-        id: requestDoc._id,
+        ...obj,
+        id: obj._id,
+        locationFreshness,
+        ngoDestination: ngoOrg?.location
+          ? {
+              city: ngoOrg.location.city,
+              address: ngoOrg.location.address,
+              coordinates: ngoOrg.location.coordinates,
+            }
+          : null,
         listing: listing
           ? {
               id: listing._id,
@@ -1518,6 +1560,7 @@ communityRouter.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const ngoOrgId = getAuthOrgId(req);
+      const userId = getAuthUserId(req);
       const { id } = req.params;
       if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid request ID');
 
@@ -1530,6 +1573,13 @@ communityRouter.post(
         })
         .parse(req.body);
 
+      if (body.lat === 0 && body.lng === 0) {
+        throw new BadRequestError('Invalid GPS coordinates (0, 0)');
+      }
+      if (body.accuracyMeters !== undefined && body.accuracyMeters > 5000) {
+        throw new BadRequestError('Location accuracy is too low (> 5 km); please use manual stage updates');
+      }
+
       const requestDoc = await CommunityRequestModel.findOne({ _id: id, ngoOrgId }).exec();
       if (!requestDoc) throw new NotFoundError('Collection request not found in this organization');
 
@@ -1541,6 +1591,18 @@ communityRouter.post(
         throw new BadRequestError(`Location sharing is closed because collection status is '${requestDoc.status}'`);
       }
 
+      // Throttle duplicate/excessive location writes within 5 seconds if position barely changed
+      const prevLoc = requestDoc.tracking?.latestLocation;
+      if (requestDoc.tracking?.isLocationSharingActive && prevLoc?.updatedAt) {
+        const elapsed = Date.now() - new Date(prevLoc.updatedAt).getTime();
+        const movedKm = computeDistanceKm({ lat: body.lat, lng: body.lng }, { lat: prevLoc.lat, lng: prevLoc.lng }) ?? 0;
+        if (elapsed < LOCATION_THROTTLE_MS && movedKm < 0.01) {
+          res.json({ success: true, throttled: true, data: { ...requestDoc.toObject(), id: requestDoc._id } });
+          return;
+        }
+      }
+
+      const wasActive = Boolean(requestDoc.tracking?.isLocationSharingActive);
       const listing = await CommunityListingModel.findById(requestDoc.listingId).select('pickupLocation').lean().exec();
       const distanceKm = computeDistanceKm(
         { lat: body.lat, lng: body.lng },
@@ -1560,6 +1622,17 @@ communityRouter.post(
       };
       await requestDoc.save();
 
+      if (!wasActive) {
+        await logAuditEvent({
+          organizationId: ngoOrgId,
+          actorId: userId,
+          action: 'LOCATION_SHARING_STARTED',
+          entityType: 'CommunityRequest',
+          entityId: requestDoc._id.toString(),
+          metadata: { permissionState: body.permissionState },
+        });
+      }
+
       res.json({ success: true, data: { ...requestDoc.toObject(), id: requestDoc._id } });
     } catch (error) {
       next(error);
@@ -1575,19 +1648,35 @@ communityRouter.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const ngoOrgId = getAuthOrgId(req);
+      const userId = getAuthUserId(req);
       const { id } = req.params;
       if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid request ID');
 
       const requestDoc = await CommunityRequestModel.findOne({ _id: id, ngoOrgId }).exec();
       if (!requestDoc) throw new NotFoundError('Collection request not found in this organization');
 
-      requestDoc.tracking = {
-        ...(requestDoc.tracking || { locationPermissionState: 'not_requested' }),
-        isLocationSharingActive: false,
-        stoppedAt: new Date(),
-        stopReason: 'Stopped manually by NGO',
-      };
+      if (!requestDoc.tracking) {
+        requestDoc.tracking = {
+          isLocationSharingActive: false,
+          locationPermissionState: 'not_requested',
+          stoppedAt: new Date(),
+          stopReason: 'Stopped manually by NGO',
+        };
+      } else {
+        requestDoc.tracking.isLocationSharingActive = false;
+        requestDoc.tracking.stoppedAt = new Date();
+        requestDoc.tracking.stopReason = 'Stopped manually by NGO';
+      }
       await requestDoc.save();
+
+      await logAuditEvent({
+        organizationId: ngoOrgId,
+        actorId: userId,
+        action: 'LOCATION_SHARING_STOPPED',
+        entityType: 'CommunityRequest',
+        entityId: requestDoc._id.toString(),
+        metadata: { reason: 'manual_stop' },
+      });
 
       res.json({ success: true, data: { ...requestDoc.toObject(), id: requestDoc._id } });
     } catch (error) {

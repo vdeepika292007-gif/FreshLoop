@@ -104,6 +104,6 @@ describe('UI Component Library', () => {
       />
     );
     expect(screen.getByText(/Live Location Shared/i)).toBeInTheDocument();
-    expect(screen.getByText(/0.8 km away/i)).toBeInTheDocument();
+    expect(screen.getByText(/0\.8 km straight-line/i)).toBeInTheDocument();
   });
 });

@@ -53,6 +53,7 @@ export default function CollectionTrackingPage() {
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
   const [sharingLocally, setSharingLocally] = useState(false);
   const watchIdRef = useRef<number | null>(null);
+  const lastSentAtRef = useRef<number>(0);
 
   const loadCollection = async () => {
     if (!id) return;
@@ -94,7 +95,12 @@ export default function CollectionTrackingPage() {
       return;
     }
 
-    const sendCoords = async (pos: GeolocationPosition) => {
+    const sendCoords = async (pos: GeolocationPosition, force = false) => {
+      const now = Date.now();
+      if (!force && now - lastSentAtRef.current < 10000) {
+        return; // Throttle watchPosition updates to at most once every 10s
+      }
+      lastSentAtRef.current = now;
       try {
         await api.post(`/v1/community/ngo/requests/${id}/location`, {
           lat: pos.coords.latitude,
@@ -103,7 +109,7 @@ export default function CollectionTrackingPage() {
           permissionState: 'granted',
         });
         setSharingLocally(true);
-        setGeoMessage('Live location shared with the restaurant.');
+        setGeoMessage('Live location shared with the restaurant (automatically stops upon completion or cancellation).');
         await loadCollection();
       } catch (err: any) {
         setError(err.message || 'Failed to send location update');
@@ -112,8 +118,8 @@ export default function CollectionTrackingPage() {
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        sendCoords(pos);
-        watchIdRef.current = navigator.geolocation.watchPosition(sendCoords, () => {}, {
+        sendCoords(pos, true);
+        watchIdRef.current = navigator.geolocation.watchPosition((p) => sendCoords(p, false), () => {}, {
           enableHighAccuracy: true,
           maximumAge: 15000,
           timeout: 15000,
@@ -238,6 +244,8 @@ export default function CollectionTrackingPage() {
         restaurantName={collection.restaurantName}
         pickupLocation={collection.listing?.pickupLocation}
         ngoName={collection.ngoName}
+        ngoDestination={collection.ngoDestination}
+        locationFreshness={collection.locationFreshness}
         tracking={collection.tracking}
         currentStatus={collection.status}
         timeZone={tz}

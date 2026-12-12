@@ -12,6 +12,12 @@ interface CollectionMapProps {
     coordinates?: { lat: number; lng: number };
   } | null;
   ngoName: string;
+  ngoDestination?: {
+    address?: string;
+    city?: string;
+    coordinates?: { lat: number; lng: number };
+  } | null;
+  locationFreshness?: 'fresh' | 'stale' | 'expired' | 'inactive';
   tracking?: {
     isLocationSharingActive?: boolean;
     locationPermissionState?: string;
@@ -33,17 +39,25 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
   restaurantName,
   pickupLocation,
   ngoName,
+  ngoDestination,
+  locationFreshness,
   tracking,
   currentStatus,
   timeZone = 'Asia/Kolkata',
 }) => {
   const restCoords = pickupLocation?.coordinates;
   const ngoCoords = tracking?.isLocationSharingActive ? tracking?.latestLocation : undefined;
-  const hasBothCoords =
-    typeof restCoords?.lat === 'number' &&
-    typeof restCoords?.lng === 'number' &&
-    typeof ngoCoords?.lat === 'number' &&
-    typeof ngoCoords?.lng === 'number';
+  const isValidCoord = (c?: { lat?: number; lng?: number }) =>
+    typeof c?.lat === 'number' &&
+    typeof c?.lng === 'number' &&
+    Number.isFinite(c.lat) &&
+    Number.isFinite(c.lng) &&
+    c.lat >= -90 &&
+    c.lat <= 90 &&
+    c.lng >= -180 &&
+    c.lng <= 180;
+
+  const hasBothCoords = isValidCoord(restCoords) && isValidCoord(ngoCoords);
 
   // Compute relative SVG positions when both coordinates exist
   let restSvg = { x: 220, y: 90 };
@@ -72,10 +86,12 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
           <span>Pickup Location &amp; Live Collection Map</span>
         </div>
         {tracking?.isLocationSharingActive ? (
-          <Badge variant="success" className="flex items-center gap-1">
-            <Radio className="w-3 h-3 animate-pulse" />
-            Live Location Shared
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant={locationFreshness === 'stale' ? 'warning' : 'success'} className="flex items-center gap-1">
+              <Radio className="w-3 h-3 animate-pulse" />
+              {locationFreshness === 'stale' ? 'Shared Location (Stale > 10m)' : 'Live Location Shared'}
+            </Badge>
+          </div>
         ) : (
           <Badge variant="neutral">
             Status: {currentStatus.replace(/_/g, ' ').toUpperCase()}
@@ -156,12 +172,14 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
                   {tracking.latestLocation.lat.toFixed(5)}, {tracking.latestLocation.lng.toFixed(5)}
                   {typeof tracking.distanceToRestaurantKm === 'number' && (
                     <span className="ml-2 font-bold text-emerald-700">
-                      ({tracking.distanceToRestaurantKm} km away)
+                      (~{tracking.distanceToRestaurantKm} km straight-line)
                     </span>
                   )}
                 </p>
                 <p className="text-[11px] text-gray-600">
                   Last updated: {formatDateTime(tracking.latestLocation.updatedAt, timeZone)}
+                  {typeof tracking.latestLocation.accuracyMeters === 'number' &&
+                    ` • ±${tracking.latestLocation.accuracyMeters}m`}
                 </p>
                 <a
                   href={`https://www.openstreetmap.org/?mlat=${tracking.latestLocation.lat}&mlon=${tracking.latestLocation.lng}#map=16/${tracking.latestLocation.lat}/${tracking.latestLocation.lng}`}
@@ -176,10 +194,17 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
               <p className="text-gray-600 mt-1">
                 {tracking?.stoppedAt
                   ? `Sharing stopped (${tracking.stopReason || 'completed'}) at ${formatDateTime(tracking.stoppedAt, timeZone)}.`
-                  : 'NGO has not started live location sharing for this pickup.'}
+                  : 'Location unavailable — NGO has not started live location sharing for this pickup.'}
               </p>
             )}
           </div>
+
+          {ngoDestination && (ngoDestination.address || ngoDestination.city) && (
+            <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200 text-[11px] text-gray-600">
+              <strong className="text-charcoal-800">NGO Destination Area:</strong>{' '}
+              {ngoDestination.address || ngoDestination.city}
+            </div>
+          )}
         </div>
       </div>
     </div>

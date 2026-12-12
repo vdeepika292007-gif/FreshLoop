@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import NgoAvailablePage from '../pages/ngo/NgoAvailablePage';
 import NgoNotificationsPage from '../pages/ngo/NgoNotificationsPage';
 import NgoHistoryPage from '../pages/ngo/NgoHistoryPage';
+import { CollectionMap } from '../components/community/CollectionMap';
 
 const mockUseAuth = vi.fn();
 const mockApiGet = vi.fn();
@@ -158,5 +159,37 @@ describe('Phase 5: Community Connect & NGO Portal', () => {
       expect(screen.getByRole('button', { name: /Collections/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Distribution Records/i })).toBeInTheDocument();
     });
+  });
+
+  it('CollectionMap shows straight-line distance, stale indicator, and missing-location fallback', () => {
+    const { rerender } = render(
+      <CollectionMap
+        restaurantName="Green Valley Bistro"
+        ngoName="Hope Kitchen"
+        pickupLocation={{ address: '42 Rd', city: 'Bengaluru', coordinates: { lat: 12.9716, lng: 77.6412 } }}
+        ngoDestination={{ city: 'Bengaluru', address: 'Indiranagar' }}
+        locationFreshness="stale"
+        tracking={{
+          isLocationSharingActive: true,
+          latestLocation: { lat: 12.9784, lng: 77.6408, accuracyMeters: 15, updatedAt: new Date().toISOString() },
+          distanceToRestaurantKm: 0.8,
+        }}
+        currentStatus="en_route"
+      />
+    );
+    expect(screen.getByText(/~0\.8 km straight-line/i)).toBeInTheDocument();
+    expect(screen.getByText(/Stale > 10m/i)).toBeInTheDocument();
+    expect(screen.getByText(/NGO Destination Area:/i)).toBeInTheDocument();
+
+    rerender(
+      <CollectionMap
+        restaurantName="Green Valley Bistro"
+        ngoName="Hope Kitchen"
+        pickupLocation={{ address: '42 Rd', city: 'Bengaluru' }}
+        tracking={{ isLocationSharingActive: false }}
+        currentStatus="pickup_scheduled"
+      />
+    );
+    expect(screen.getByText(/Location unavailable/i)).toBeInTheDocument();
   });
 });
