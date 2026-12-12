@@ -10,6 +10,8 @@ import { requireAuth, requireOrgMember, requireRole } from '../../middleware/aut
 import { BadRequestError, ForbiddenError, NotFoundError, ConflictError } from '../../middleware/errorHandler.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
 import { seedOrganizationData } from '../../utils/seedHelper.js';
+import { ensureDemoNgoWorkspace, DEMO_ORG_SLUG } from '../../utils/seedDemoData.js';
+import { env } from '../../config/env.js';
 
 export const organizationRouter = Router();
 
@@ -418,9 +420,15 @@ organizationRouter.post(
   requireRole(['owner', 'admin']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      if (!env.ENABLE_DEMO) {
+        throw new ForbiddenError('Demo seeding is disabled in this environment');
+      }
       const orgId = req.organization!._id;
       const userId = req.user!._id;
       const stats = await seedOrganizationData(orgId, userId);
+      if (req.organization!.slug === DEMO_ORG_SLUG) {
+        await ensureDemoNgoWorkspace(true);
+      }
 
       await logAuditEvent({
         organizationId: orgId,

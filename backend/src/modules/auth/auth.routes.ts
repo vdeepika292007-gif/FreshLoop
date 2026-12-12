@@ -10,7 +10,7 @@ import { authLimiter } from '../../middleware/rateLimiters.js';
 import { getPermissionsForRole } from '../../config/permissions.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
 import { env } from '../../config/env.js';
-import { ensureGreenValleyDemoWorkspace, ensureDemoNgoWorkspace } from '../../utils/seedDemoData.js';
+import { ensureGreenValleyDemoWorkspace, ensureDemoNgoWorkspace, resolveDemoPersona, DemoPersona } from '../../utils/seedDemoData.js';
 
 export const authRouter = Router();
 
@@ -434,19 +434,28 @@ authRouter.post('/demo-ngo-login', authLimiter, async (req: Request, res: Respon
   }
 });
 
-// Safe Demo Restaurant Session (Green Valley Bistro [Sample Kitchen])
+// Safe Demo Session (supports persona selector across Restaurant, Hotel, Cafe & NGOs)
 authRouter.post('/demo-login', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     if (!env.ENABLE_DEMO) {
       throw new ForbiddenError('Demo login is disabled in this environment');
     }
 
-    const { ownerUser, demoOrg } = await ensureGreenValleyDemoWorkspace(false);
+    const { persona } = z
+      .object({
+        persona: z
+          .enum(['restaurant_owner', 'restaurant_staff', 'hotel_manager', 'cafe_owner', 'ngo_verified', 'ngo_pending'])
+          .optional()
+          .default('restaurant_owner'),
+      })
+      .parse(req.body || {});
 
-    const token = signUserToken(ownerUser);
+    const { user: demoUser, org: demoOrg } = await resolveDemoPersona(persona as DemoPersona);
+
+    const token = signUserToken(demoUser);
     setAuthCookie(res, token);
 
-    const memberships = await MembershipModel.find({ userId: ownerUser._id, status: 'active' })
+    const memberships = await MembershipModel.find({ userId: demoUser._id, status: 'active' })
       .populate('organizationId')
       .exec();
 
@@ -456,25 +465,25 @@ authRouter.post('/demo-login', authLimiter, async (req: Request, res: Response, 
 
     await logAuditEvent({
       organizationId: demoOrg._id,
-      actorId: ownerUser._id,
+      actorId: demoUser._id,
       action: 'DEMO_SESSION_STARTED',
       entityType: 'Organization',
       entityId: demoOrg._id.toString(),
-      metadata: { workspace: demoOrg.name },
+      metadata: { workspace: demoOrg.name, persona },
       ipAddress: req.ip,
       userAgent: req.get('user-agent'),
     });
 
     res.json({
       success: true,
-      message: 'Entered Green Valley Bistro [Sample Kitchen] demo workspace',
+      message: `Entered ${demoOrg.name} demo workspace`,
       ...(shouldIncludeTokenInBody(req) ? { token } : {}),
       user: {
-        id: ownerUser._id,
-        email: ownerUser.email,
-        name: ownerUser.name,
-        avatarUrl: ownerUser.avatarUrl,
-        createdAt: ownerUser.createdAt,
+        id: demoUser._id,
+        email: demoUser.email,
+        name: demoUser.name,
+        avatarUrl: demoUser.avatarUrl,
+        createdAt: demoUser.createdAt,
       },
       organizations,
     });

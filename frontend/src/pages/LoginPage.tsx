@@ -12,21 +12,22 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [demoPersona, setDemoPersona] = useState('restaurant_owner');
   const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [isNgoDemoLoading, setIsNgoDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleDemoLogin = async () => {
+  const handleDemoLogin = async (personaOverride?: string) => {
     setError(null);
     setIsDemoLoading(true);
     try {
       const res = await api.post<{
         user: any;
         organizations: any[];
-      }>('/v1/auth/demo-login', {});
+      }>('/v1/auth/demo-login', { persona: personaOverride || demoPersona });
       login(res.user, res.organizations);
     } catch (err: any) {
-      setError(err.message || 'Unable to launch demo restaurant right now.');
+      setError(err.message || 'Unable to launch demo right now.');
     } finally {
       setIsDemoLoading(false);
     }
@@ -126,24 +127,42 @@ export default function LoginPage() {
           <div className="mt-6 border-t border-gray-100 pt-5 space-y-4">
             <div className="p-4 rounded-xl bg-forest-50/70 border border-forest-200 text-left space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-forest-900">Explore Demo Restaurant</span>
+                <span className="text-xs font-bold text-forest-900">Explore Linked Demo Ecosystem</span>
                 <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
                   Sample Data
                 </span>
               </div>
               <p className="text-xs text-forest-800 leading-relaxed">
-                Tour <strong>Green Valley Bistro [Sample Kitchen]</strong> pre-loaded with 20 ingredients, 5 suppliers, 26 batches, 45+ stock movements, 15 waste logs, alerts, and AI insights.
+                Switch between Restaurant, Hotel, Cafe, Verified NGO, and Pending NGO workspaces sharing live Community Connect transactions.
               </p>
+              <div>
+                <label htmlFor="demo-persona" className="block text-[11px] font-semibold text-forest-900 mb-1">
+                  Choose Demo Account
+                </label>
+                <select
+                  id="demo-persona"
+                  value={demoPersona}
+                  onChange={(e) => setDemoPersona(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-forest-300 rounded-lg text-charcoal-800 focus:outline-none focus:ring-2 focus:ring-forest-500"
+                >
+                  <option value="restaurant_owner">Green Valley Bistro [Sample Kitchen] — Owner</option>
+                  <option value="restaurant_staff">Green Valley Bistro [Sample Kitchen] — Kitchen Staff</option>
+                  <option value="hotel_manager">Royal Orchid Heritage Hotel [Sample Hotel] — Manager</option>
+                  <option value="cafe_owner">Filter Kaapi &amp; Bakehouse [Sample Cafe] — Owner</option>
+                  <option value="ngo_verified">Hope Community Kitchen [Sample NGO] — Verified NGO</option>
+                  <option value="ngo_pending">Neighbourhood Food Support [Sample NGO] — Pending Verification</option>
+                </select>
+              </div>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 className="w-full bg-white border-forest-300 text-forest-900 hover:bg-forest-100"
-                onClick={handleDemoLogin}
+                onClick={() => handleDemoLogin()}
                 isLoading={isDemoLoading}
               >
                 <Sparkles className="w-4 h-4 mr-1.5 text-amber-500" />
-                Explore Green Valley Bistro Demo (Restaurant)
+                Launch Selected Demo Account
               </Button>
               <Button
                 type="button"
@@ -153,7 +172,7 @@ export default function LoginPage() {
                 onClick={handleDemoNgoLogin}
                 isLoading={isNgoDemoLoading}
               >
-                Explore Hope Community Kitchen Demo (NGO)
+                Quick Launch Verified NGO Demo
               </Button>
             </div>
 

@@ -104,4 +104,14 @@
   - Added `NGO_VERIFICATION_UPDATED` audit logging in `PATCH /api/v1/community/admin/ngos/:ngoOrgId/verify`.
 - **Restaurant & NGO Portal UX ([CommunityConnectPage.tsx](file:///e:/FreshLoop/frontend/src/pages/CommunityConnectPage.tsx), [NgoAvailablePage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoAvailablePage.tsx), [NgoNotificationsPage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoNotificationsPage.tsx)):** Updated Restaurant Impact tab with published/approved/collected/distributed metrics, upgraded NGO Food Nearby with minimum-quantity filter and `WorkflowStepper` in the Request Food modal, and added clickable navigation targets on NGO notifications.
 - **Verification (2026-12-12):** Backend **81/81** (15 files, +1 test in `community_connect.test.ts`), Frontend **24/24** (5 files, +3 tests in `community.test.tsx`), `backend` & `frontend` production builds clean (exit code `0`).
-- **Next:** Awaiting user approval to begin **Phase 6 — Linked Demo Experience**.
+
+## 2026-12-12 — Phase 6: Linked Demo Experience & Realistic Business Scenarios Completed
+- **Multi-Organisation Demo Ecosystem ([seedDemoData.ts](file:///e:/FreshLoop/backend/src/utils/seedDemoData.ts)):**
+  - **Green Valley Bistro [Sample Kitchen]** (`restaurant`, 2 branches `Indiranagar Main` & `Koramangala Express`, 20 Indian ingredients, 26+ batches, 5 role accounts).
+  - **Royal Orchid Heritage Hotel [Sample Hotel]** (`hotel`, banquet/buffet inventory, batches, waste, Day Close).
+  - **Filter Kaapi & Bakehouse [Sample Cafe]** (`restaurant`, cafe inventory, batches, waste).
+  - **Hope Community Kitchen [Sample NGO]** & **Helping Hands Foundation [Sample NGO]** (`verified` NGOs) + **Neighbourhood Food Support Centre [Sample NGO]** (`pending_verification` NGO).
+- **13 Linked Community Connect Scenarios:** Seeded real cross-org `CommunityListing`, `CommunityRequest`, `CommunityDistribution`, and `CommunityNotification` records covering 0-request published listing, incoming request awaiting approval, approved & scheduled pickup, `en_route` collection, partial collection + distribution, full collection + distribution, rejected request, expired listing, cancelled listing, and pending-NGO restriction (`403`).
+- **Persona-Based Safe Demo Access ([auth.routes.ts](file:///e:/FreshLoop/backend/src/modules/auth/auth.routes.ts), [organization.routes.ts](file:///e:/FreshLoop/backend/src/modules/organizations/organization.routes.ts), [LoginPage.tsx](file:///e:/FreshLoop/frontend/src/pages/LoginPage.tsx)):** Extended `POST /api/v1/auth/demo-login` with `{ persona }` selector (`restaurant_owner`, `restaurant_staff`, `hotel_manager`, `cafe_owner`, `ngo_verified`, `ngo_pending`), gated by `ENABLE_DEMO`, with zero passwords in frontend code.
+- **Verification (2026-12-12):** Backend **84/84** (16 files, +3 tests in `linked_demo_phase6.test.ts`), Frontend **24/24** (5 files), AI Service **11/11**, `backend` & `frontend` production builds clean (exit code `0`).
+- **Next:** Awaiting user approval to begin **Phase 7 — Location Tracking Research and Implementation**.
