@@ -124,4 +124,14 @@
   - Fixed Mongoose subdocument mutation in `POST /ngo/requests/:id/location/stop`.
 - **Frontend Map & Tracker UX ([CollectionMap.tsx](file:///e:/FreshLoop/frontend/src/components/community/CollectionMap.tsx), [CollectionTrackingPage.tsx](file:///e:/FreshLoop/frontend/src/pages/CollectionTrackingPage.tsx)):** Explicitly labelled straight-line distance (`~X.X km straight-line`), added stale warning badge, NGO destination area display, coordinate validation, and 10-second client-side `watchPosition` throttling.
 - **Verification (2026-12-12):** Backend **85/85** (16 files, +1 test in `community_connect.test.ts`), Frontend **25/25** (5 files, +1 test in `community.test.tsx`), `backend` & `frontend` production builds clean (exit code `0`).
-- **Next:** Awaiting user approval to begin **Phase 8 — Final Quality Assurance**.
+
+## 2026-12-12 — Phase 8: Final Quality Assurance & End-to-End Validation Completed
+- **QA Audit & Bug Fix ([community.routes.ts](file:///e:/FreshLoop/backend/src/modules/community/community.routes.ts), [PHASE_8_QA_REPORT.md](file:///e:/FreshLoop/PHASE_8_QA_REPORT.md)):**
+  - Hardened `PATCH /api/v1/community/listings/:id`: blocked cancelling `completed` listings (`400`) or listings with active in-transit NGO collections (`409`), cleanly cancelled open requests & stopped location sharing when cancelling pre-transit listings, and blocked re-publishing `completed`/`cancelled`/`expired` listings (`400`).
+- **Full Regression & E2E Verification (2026-12-12):**
+  - Backend Vitest: **88 / 88 passed** (17 files, +3 tests in [qa_phase8.test.ts](file:///e:/FreshLoop/backend/tests/qa_phase8.test.ts))
+  - Frontend Vitest: **25 / 25 passed** (5 files)
+  - AI Service Pytest: **11 / 11 passed**
+  - Backend (`tsc`) & Frontend (`tsc -b && vite build`) production builds: **Clean (exit code 0)**
+  - Live Health Probes: `http://127.0.0.1:4000/api/health` (MongoDB connected) & `http://127.0.0.1:5001/health` (`geminiConfigured: true`).
+- **Status:** Phases 0–8 complete and verified. Ready for user review.

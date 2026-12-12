@@ -392,6 +392,14 @@ communityRouter.patch(
         .parse(req.body);
 
       if (body.action === 'publish') {
+        if (['completed', 'cancelled'].includes(listing.status)) {
+          throw new BadRequestError(`Cannot publish a ${listing.status} listing`);
+        }
+        if (new Date(listing.availableUntil) <= new Date()) {
+          listing.status = 'expired';
+          await listing.save();
+          throw new BadRequestError('Cannot publish an expired listing; update availableUntil first');
+        }
         if (!body.operatorReviewed && !listing.operatorReviewed) {
           throw new BadRequestError('Operator review confirmation is required before publishing.');
         }
@@ -401,8 +409,49 @@ communityRouter.patch(
         await listing.save();
         await notifyMatchingVerifiedNgos(listing);
       } else if (body.action === 'cancel') {
+        if (listing.status === 'completed') {
+          throw new BadRequestError('Completed listings cannot be cancelled');
+        }
+        const inProgressCount = await CommunityRequestModel.countDocuments({
+          listingId: listing._id,
+          status: { $in: ['ngo_preparing', 'en_route', 'arrived', 'handover_in_progress'] },
+        });
+        if (inProgressCount > 0) {
+          throw new ConflictError('Cannot cancel a listing while an NGO collection is actively in progress');
+        }
+
         listing.status = 'cancelled';
         await listing.save();
+
+        const openReqs = await CommunityRequestModel.find({
+          listingId: listing._id,
+          status: { $in: ['requested', 'under_review', 'approved', 'pickup_scheduled'] },
+        }).exec();
+        for (const reqDoc of openReqs) {
+          reqDoc.status = 'cancelled';
+          if (reqDoc.tracking) {
+            reqDoc.tracking.isLocationSharingActive = false;
+            reqDoc.tracking.stoppedAt = new Date();
+            reqDoc.tracking.stopReason = 'Listing cancelled by restaurant';
+          }
+          reqDoc.auditTrail.push({
+            status: 'cancelled',
+            actorId: userId,
+            actorOrgType: req.organization!.organizationType,
+            at: new Date(),
+            note: 'Listing cancelled by restaurant',
+          });
+          await reqDoc.save();
+          await createUniqueNotification({
+            organizationId: reqDoc.ngoOrgId,
+            type: 'LISTING_CANCELLED',
+            title: `Listing cancelled: ${listing.foodName}`,
+            message: `${listing.organizationName} cancelled this surplus listing.`,
+            relatedType: 'CommunityRequest',
+            relatedId: reqDoc._id.toString(),
+            dedupeKey: `listing-cancelled:${listing._id.toString()}:${reqDoc._id.toString()}`,
+          });
+        }
       }
 
       await logAuditEvent({
