@@ -50,8 +50,12 @@ export const AppLayout: React.FC = () => {
     return <Navigate to="/login" replace />;
   }
 
+  if (activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org') {
+    return <Navigate to="/ngo/dashboard" replace />;
+  }
+
   return (
-    <div className="min-h-screen flex bg-[#f8f9fa] text-charcoal-800">
+    <div className="min-h-screen flex bg-[#F7F8FA] text-charcoal-800">
       {/* Desktop & Mobile Sidebar */}
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 

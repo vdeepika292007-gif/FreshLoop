@@ -32,7 +32,7 @@ recipeRouter.get('/', async (req: Request, res: Response, next: NextFunction) =>
   try {
     const orgId = req.organization!._id;
     const recipes = await RecipeModel.find({ organizationId: orgId, isActive: true })
-      .populate('ingredients.ingredientId', 'name baseUnit defaultUnitCost')
+      .populate('ingredients.ingredientId', 'name baseUnit')
       .sort({ name: 1 })
       .lean()
       .exec();
@@ -40,17 +40,13 @@ recipeRouter.get('/', async (req: Request, res: Response, next: NextFunction) =>
     res.json({
       success: true,
       data: recipes.map((r) => {
-        let estimatedServingCost = 0;
         const mappedIngs = (r.ingredients || []).map((item: any) => {
           const ing = item.ingredientId as any;
-          const unitCost = ing?.defaultUnitCost || 0;
-          estimatedServingCost += item.quantityPerServing * unitCost;
           return {
             ingredientId: ing?._id || item.ingredientId,
             ingredientName: ing?.name || 'Unknown',
             quantityPerServing: item.quantityPerServing,
             unit: item.unit,
-            unitCost,
           };
         });
         return {
@@ -60,7 +56,6 @@ recipeRouter.get('/', async (req: Request, res: Response, next: NextFunction) =>
           posMenuItemId: r.posMenuItemId || '',
           notes: r.notes || '',
           ingredients: mappedIngs,
-          estimatedServingCost: Math.round(estimatedServingCost * 100) / 100,
           createdAt: r.createdAt,
         };
       }),

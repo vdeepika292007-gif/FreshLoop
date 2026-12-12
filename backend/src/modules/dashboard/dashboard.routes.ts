@@ -1,9 +1,15 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
+import axios from 'axios';
+import { env } from '../../config/env.js';
 import { InventoryBatchModel } from '../batches/Batch.model.js';
 import { IngredientModel } from '../ingredients/Ingredient.model.js';
 import { StockMovementModel } from '../stock-movements/StockMovement.model.js';
 import { WasteEventModel } from '../waste-events/WasteEvent.model.js';
+import { CommunityListingModel } from '../community/CommunityListing.model.js';
+import { CommunityRequestModel } from '../community/CommunityRequest.model.js';
+import { OrganizationModel } from '../organizations/Organization.model.js';
+import { PurchaseModel } from '../purchases/Purchase.model.js';
 import { requireAuth, requireOrgMember } from '../../middleware/auth.js';
 
 export const dashboardRouter = Router();
@@ -201,9 +207,61 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
       }
     }
 
+    // Check AI / Gemini configuration status (booleans only, never exposes secrets)
+    let geminiConfigured =
+      Boolean(process.env.GEMINI_API_KEY?.trim()) &&
+      (process.env.ENABLE_LLM_OCR || 'false').toLowerCase() === 'true';
+    let flaskReachable = false;
+    if (env.NODE_ENV !== 'test') {
+      try {
+        const healthRes = await axios.get(`${env.AI_SERVICE_URL}/health`, { timeout: 800 });
+        flaskReachable = healthRes.status === 200;
+        if (typeof healthRes.data?.geminiConfigured === 'boolean') {
+          geminiConfigured = geminiConfigured || healthRes.data.geminiConfigured;
+        }
+      } catch {
+        flaskReachable = false;
+      }
+    }
+
+    // Community Connect Pillar Summary + Purchasing Summary (real DB records)
+    const [ccListings, ccRequests, verifiedNgoCount, recentPurchasesCount] = await Promise.all([
+      CommunityListingModel.find({ organizationId: orgId }).lean().exec(),
+      CommunityRequestModel.find({ restaurantOrgId: orgId }).lean().exec(),
+      OrganizationModel.countDocuments({
+        organizationType: { $in: ['ngo', 'community_org'] },
+        verificationStatus: 'verified',
+      }),
+      PurchaseModel.countDocuments({ organizationId: orgId, invoiceDate: { $gte: thirtyDaysAgo } }),
+    ]);
+
+    const ccActiveListings = ccListings.filter((l) => ['published', 'partially_allocated'].includes(l.status));
+    const ccIncomingRequests = ccRequests.filter((r) => ['requested', 'under_review'].includes(r.status));
+    const ccAwaitingPickup = ccRequests.filter((r) => ['approved', 'pickup_scheduled'].includes(r.status));
+    const ccActivePickups = ccRequests.filter((r) =>
+      ['ngo_preparing', 'en_route', 'arrived', 'handover_in_progress'].includes(r.status)
+    );
+    const ccCompleted = ccRequests.filter((r) => ['collected', 'partially_collected', 'completed'].includes(r.status));
+    const ccTotalRecovered =
+      Math.round(ccCompleted.reduce((s, r) => s + (r.collectedQuantity ?? r.approvedQuantity ?? 0), 0) * 100) / 100;
+
     res.json({
       success: true,
       data: {
+        aiStatus: {
+          geminiConfigured,
+          flaskReachable,
+        },
+        recentPurchasesCount,
+        communitySummary: {
+          availableListingsCount: ccActiveListings.length,
+          verifiedNgoCount,
+          incomingRequestsCount: ccIncomingRequests.length,
+          awaitingPickupCount: ccAwaitingPickup.length,
+          activePickupsCount: ccActivePickups.length,
+          completedCollectionsCount: ccCompleted.length,
+          totalFoodRecovered: ccTotalRecovered,
+        },
         currency: req.organization?.currency || 'USD',
         activeBatchesCount,
         totalIngredientsCount,

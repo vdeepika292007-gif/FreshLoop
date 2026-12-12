@@ -1,52 +1,79 @@
 # FreshLoop — Project Implementation Progress
 
-**Product:** FreshLoop (Smarter stock. Less waste.)  
-**Current Phase:** Final Product Enhancement & Pilot Readiness Complete  
-**Status:** Production-Oriented MVP Complete & Verified  
-**Last Updated:** 2026-11-29  
+**Product:** FreshLoop — Food Operations Intelligence & Sustainability Platform  
+**Status:** Phases 0–5 Implemented & Verified  
+**Last Updated:** 2026-12-09  
 
 ---
 
-## Final Product Enhancement Summary (2026-11-29)
+## Completed Phases Summary
 
-1. **Audit & Business Decisions:**
-   - Audited full repository against all 6 project documents and produced [PROJECT_AUDIT.md](file:///e:/FreshLoop/PROJECT_AUDIT.md).
-   - Confirmed zero billing, subscription tiers, payment gateways, or trial/upgrade prompts.
-2. **Workspace, Branches, Suppliers & Staff Governance:**
-   - Added multi-branch support (`Branch.model.ts`, `branch.routes.ts`) with automatic `Main Kitchen` provisioning and branch comparison in reports.
-   - Added atomic branch-to-branch stock transfers (`POST /api/v1/batches/:id/transfer`) with `'transfer'` ledger entries.
-   - Added dedicated Supplier directory (`Supplier.model.ts`, `supplier.routes.ts`), Staff Activation/Deactivation (`PATCH /api/v1/organizations/:orgId/members/:memberId/status`), and Audit Trail Viewer (`GET /api/v1/audit`).
-   - Added configurable organization Business Profile and Notification Preferences.
-3. **Inventory, Waste, Alerts & Notification Centre:**
-   - Added `minStockLevel` & `defaultUnitCost` on Ingredients, `supplier`, `deliveryReference`, `unitCost` on Batches, and `estimatedCost` on Waste Events.
-   - Added Low-Stock Alerts, Recorded-Date Reminders, and Unusual Consumption Spike Alerts (`GET /api/v1/alerts`).
-   - Added In-App Notification Centre bell & dropdown in `Navbar.tsx` and safe SMTP `emailService.ts` adapter.
-4. **AI Kitchen Assistant & Demand Forecasting:**
-   - Added Conversational AI Assistant (`POST /api/v1/insights/ask`) answering owner/manager questions strictly from authorized organization records.
-   - Added Demand Forecasting (`POST /api/v1/insights/forecast`) with uncertainty ranges and honest `insufficient_data` detection when `< 3` usage days exist.
-5. **Advanced Reporting & Future POS Foundation:**
-   - Added Financial Valuation, Repeated Waste Detection, Purchase Analysis, Usage Trends, Branch Comparison, Printable PDF Export (`window.print()`), Bulk CSV Ingredient Import (`POST /api/v1/ingredients/import-csv`), Recipe-to-Ingredient Mapping (`Recipe.model.ts`, `recipe.routes.ts`), and POS Integration Adapter Architecture (`posAdapter.ts`).
+### Phase 0 — Security & Foundation Hardening
+- **Production Secret Validation:** `backend/src/config/env.ts` rejects missing, short (`< 32` chars), or default/placeholder `JWT_SECRET`, `COOKIE_SECRET`, and `AI_SERVICE_SECRET` when `NODE_ENV=production`.
+- **Demo Gating & Naming:** `/api/v1/auth/demo-login` is gated by `ENABLE_DEMO` (defaults to `false` in production) and uses consistent `Green Valley Bistro [Sample Kitchen]` naming with `INR` / `Asia/Kolkata`.
+- **Rate Limiting:** `backend/src/middleware/rateLimiters.ts` applies `globalApiLimiter` to `/api/v1`, plus `authLimiter`, `aiLimiter`, `uploadLimiter`, and `reportLimiter`.
+- **HttpOnly Cookie Auth:** Removed `localStorage` JWT storage from `frontend/src/lib/api.ts` and `AuthContext.tsx`; browser sessions authenticate via HttpOnly cookies.
+- **Permissions & Roles:** Added `receiving` and `compliance` roles and `backend/src/config/permissions.ts` (`getPermissionsForRole`, `requirePermission`), returned in `/auth/me`.
+- **Idempotency & Org Scoping:** Added `idempotencyKey`, `refType`, `refId`, and `'return'` movement type on `StockMovement.model.ts` with org-scoped uniqueness and `backend/src/utils/orgScope.ts`.
+- **INR Formatting & Recipe Mapping:** Added `frontend/src/lib/format.ts` (`en-IN` INR formatting, `Asia/Kolkata` dates) and removed `estimatedServingCost` from `recipe.routes.ts` (preserving operational ingredient mappings only).
+
+### Phase 1 — Premium UI & Role Foundation
+- Extended `frontend/src/components/ui/` with `Select`, `Textarea`, `Modal`, `ConfirmDialog`, `Tabs`, `EmptyState`, `Skeleton`, `PermissionGate`, `StatCard`, and `Toast`.
+- Updated `Sidebar.tsx` with grouped, permission-gated navigation (`Overview`, `Operate`, `Reduce Loss`, `Impact`, `Safety`, `Administration`).
+- Added a task-oriented Kitchen Shift Home screen for `staff` on `DashboardPage.tsx`.
+
+### Phase 2 — Daily Operations
+- **Secure Document Storage:** `backend/src/modules/documents/` (`StorageProvider`, `LocalDiskStorageProvider`, magic-byte verification, SHA-256 hashing, authenticated org-scoped downloads).
+- **Purchasing:** `backend/src/modules/purchases/` (`Draft -> Confirming -> Confirmed / Void` state machine, duplicate invoice detection, idempotent batch & movement creation) + `PurchasesPage.tsx`.
+- **Receiving Checks:** `backend/src/modules/receiving/` (billed vs received quantity comparison, damaged/quality tracking, resolution statuses) + `ReceivingPage.tsx`.
+- **Blind Spot-Count:** `backend/src/modules/spot-counts/` (hides `expectedQty` until physical counts are entered, idempotent `adjust` movements) + `SpotCountPage.tsx`.
+- **Day Close:** `backend/src/modules/day-closes/` (1 record per org/branch/date, draft/submitted, prior-day comparison) + `DayClosePage.tsx`.
+- **Waste & Expiry Types:** Extended `WasteEvent.model.ts` (`Expiry`, `Plate Leftovers`, `Damaged Delivery`, `photoDocumentId`) and `Batch.model.ts` (`Expiry Date`, `Internal Review Date`).
+
+### Phase 3 — Intelligence & Differentiation
+- **Leak Radar & Price-Spike Early Warning:** `backend/src/modules/intelligence/leakRadarService.ts` (median-based price-spike detection with `>= 3` receipts guard, confirmed vs estimated findings, evidence links, neutral non-accusatory language guard, deterministic Node fallback).
+- **Today's 3 Moves:** `Recommendation.model.ts` + `movesService.ts` (up to 3 evidence-backed actions, no filler, `open` / `done` / `snoozed` / `dismissed` persistence).
+- **Prep Planner:** `prepPlannerService.ts` (same-weekday baselines, festival multiplier, Day Close leftover notes, honest insufficient-data guard).
+- **Sales Import, Supplier Scorecard & Credit Ledger:** `backend/src/modules/sales/`, `supplier.routes.ts` (`/scorecards`, `/credits`).
+- **Bill Snap OCR:** `ai-service/app/routes/ocr.py` (`/api/v1/ocr/invoice`) + `POST /api/v1/purchases/bill-snap` with graceful fallback to manual entry.
+- **UI:** `IntelligencePage.tsx`, `PrepPlannerPage.tsx`, `SuppliersPage.tsx`.
+
+### Phase 4 — Surplus & Sustainability
+- **Surplus Router, Partners & Leftovers:** `backend/src/modules/surplus/` (valid state machine `listed -> under_review -> offered -> collected -> closed`, sample community partners, leftovers log) + `SurplusPage.tsx`.
+- **Sustainability & Utility Logs:** `backend/src/modules/sustainability/` (electricity, water, LPG, per-cover metrics, no fabricated carbon claims) + `SustainabilityPage.tsx`.
+
+### Phase 5 — Safety & Advanced Operations
+- **Cold-Room Guard, Hold-Clock, Frying-Oil Tracker, Compliance Binder, Batch Traceability & What-If Simulator:** `backend/src/modules/safety/` + `SafetyPage.tsx`.
+- **Demo Workspace (`Green Valley Bistro [Sample Kitchen]`):** Updated `seedHelper.ts` and `seedDemoData.ts` with INR, `Asia/Kolkata`, 5 role demo accounts, and all 10 planted operational scenarios.
+
+### Community Connect & Multi-Organisation Experience + Live Collection Tracking
+- **Two Main Product Pillars:** Redesigned [DashboardPage.tsx](file:///e:/FreshLoop/frontend/src/pages/DashboardPage.tsx) and [Sidebar.tsx](file:///e:/FreshLoop/frontend/src/components/layout/Sidebar.tsx) around **Smart Stock & Inventory** and **Community Connect**, with supporting features grouped cleanly.
+- **Collection Operations Centre:** Redesigned [CommunityConnectPage.tsx](file:///e:/FreshLoop/frontend/src/pages/CommunityConnectPage.tsx) with 6 summary cards, **Live Community Collections** cards, and 9-state listing filters.
+- **Live Collection Tracking & Privacy-Conscious Location Sharing:** Extended [CommunityRequest.model.ts](file:///e:/FreshLoop/backend/src/modules/community/CommunityRequest.model.ts) and [community.routes.ts](file:///e:/FreshLoop/backend/src/modules/community/community.routes.ts) with 11+ tracking stages, explicit browser geolocation sharing (`CollectionMap.tsx` + `CollectionTrackingPage.tsx`), Haversine distance, manual stage-update fallback, and automatic stop-sharing on completion/cancellation (stores latest location only).
+- **NGO Portal:** Updated [NgoDashboardPage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoDashboardPage.tsx), [NgoPickupsPage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoPickupsPage.tsx), and [NgoHistoryPage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoHistoryPage.tsx) with active collection tracking links.
 
 ---
 
-## Final Automated Test & Build Results
+## Verified Automated Test & Build Results
 
 | Suite | Command | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| **Backend Integration & Unit** | `npm --prefix backend test` | **53** | 0 | 0 |
-| **Frontend Component Tests** | `npm --prefix frontend test` | **3** | 0 | 0 |
-| **Python Flask AI Service** | `pytest ai-service/tests` | **9** | 0 | 0 |
-| **Backend Build (`tsc`)** | `npm --prefix backend run build` | **Clean** | 0 | 0 |
-| **Frontend Build (`vite build`)** | `npm --prefix frontend run build` | **Clean** | 0 | 0 |
-| **Total Automated Tests** | All 3 Services | **65 / 65** | **0** | **0** |
+| **Backend Integration & Unit** | `npm --prefix backend test` | **76** | 0 | 0 |
+| **Frontend Component Tests** | `npm --prefix frontend test` | **7** | 0 | 0 |
+| **Python Flask AI Service** | `pytest ai-service/tests` | **11** | 0 | 0 |
+| **Production Build** | `npm run build` (`tsc` + `vite build`) | **Clean** | 0 | 0 |
+| **Total Automated Tests** | All 3 Services | **94 / 94** | **0** | **0** |
 
 ---
 
-## Realistic Demo Restaurant Experience (2026-11-29)
+## 2026-12-12 — Phase 0: Audit & Backup Completed
+- **Backup:** Created zero-touch Git backup branch `backup/pre-audit-2026-12-12` (`a4f2c82`) preserving all uncommitted local work.
+- **Audit:** Created [FRESHLOOP_CURRENT_STATE_AUDIT.md](file:///e:/FreshLoop/FRESHLOOP_CURRENT_STATE_AUDIT.md) with verified inventory, tracker root-cause analysis (demo `availableUntil` expiry & single-listing seed), blind-count partial-reveal finding, and navigation/workflow gaps.
+- **Verification:** Re-ran all suites on 2026-12-12: Backend **76/76**, Frontend **7/7**, AI Service **11/11**, `backend` & `frontend` production builds clean (exit code `0`).
 
-- **Root Cause Fixed:** Six backend integration test files (`dashboard_reports.test.ts`, `e2e_workflow.test.ts`, `ingredients.test.ts`, `insights.test.ts`, `inventory_movements.test.ts`, `waste_alerts.test.ts`) were calling `deleteMany({})` without an `organizationId` filter in `afterAll`, wiping demo and user records whenever tests ran. Additionally, Express default ETag caching (`304 Not Modified`) was serving stale `0`-count responses to the browser; disabled ETag caching and added `Cache-Control: no-store` on `/api/v1` and `cache: 'no-store'` in `frontend/src/lib/api.ts`.
-- **Live Server Verification (`http://localhost:4000/api/v1` + Flask `5001`):** Verified `activeBatches: 21`, `depletedBatches: 5`, `ingredients: 20`, `suppliers: 5`, `movements: 82`, `wasteEvents: 16`, `invValue: $903.85`, `wasteCost30d: $48.63`, `lowStock: 4`, `reviewQueue: 7`, `forecastReady: 5`, and `Load Sample Kitchen Data` (`POST /api/v1/organizations/:id/seed-demo`).
-- **Demo Workspace:** **Green Valley Bistro [Sample Kitchen]** (`slug: green-valley-bistro-demo`).
-- **Demo Roles Seeded:** Owner (`demo@freshloop.io` / `Chef Gordon [Demo]`), Manager (`manager.demo@freshloop.io`), Kitchen Staff (`staff.demo@freshloop.io`) — Password: `[REDACTED_DEMO_PASSWORD]`.
-- **One-Click Entry & Safe Reset:** `POST /api/v1/auth/demo-login` and **"Explore Green Valley Bistro Demo"** button on `LoginPage.tsx`, plus **Demo Mode (Sample Data)** banner and isolated **Reset Demo Data** button in `AppLayout.tsx`.
-- **Interconnected Persisted Records:** 2 Branches (`Green Valley Main Kitchen`, `Bistro Pastry & Prep Annex`), 5 fictional Suppliers, 20 Ingredients (Tomatoes, Onions, Potatoes, Rice, Milk, Paneer, Cheese, Cooking oil, Wheat flour, Capsicum, Carrots, Lettuce, Chicken, Eggs, Butter, Cream, Garlic, Ginger, Green chillies, Coriander), 26 Batches (21 active + 5 depleted), 82 mathematically reconciled Stock Movements (receive, use, adjust, waste, transfer), 16 Waste Events, 1 Recipe mapping, and 3 Advisory Insights.
+## 2026-12-12 — Phase 1: Critical Bug Fixes, Data Integrity & Architecture Verification Completed
+- **Blind Spot-Count Partial Reveal Fixed ([SpotCount.model.ts](file:///e:/FreshLoop/backend/src/modules/spot-counts/SpotCount.model.ts), [spotCount.routes.ts](file:///e:/FreshLoop/backend/src/modules/spot-counts/spotCount.routes.ts), [SpotCountPage.tsx](file:///e:/FreshLoop/frontend/src/pages/SpotCountPage.tsx)):** Added `submitted` status (`draft -> submitted -> confirmed`), `POST /api/v1/spot-counts/:id/submit`, and updated `sanitizeSpotCountForResponse` so `expectedQty` and `varianceQty` stay hidden for ALL items (counted & uncounted) throughout the entire `draft` state until explicitly submitted for review.
+- **Demo Listing Expiry Lifecycle Fixed ([seedDemoData.ts](file:///e:/FreshLoop/backend/src/utils/seedDemoData.ts)):** Ensured `ensureGreenValleyDemoWorkspace` always invokes `ensureDemoNgoWorkspace`, and added an idempotent demo-only refresh that re-anchors `Vegetable Pulao & Dal Tadka [Sample]` timestamps when `< 2h` remain (or auto-expired), without creating duplicates or touching real organisations.
+- **Community Connect Integrity Guards ([community.routes.ts](file:///e:/FreshLoop/backend/src/modules/community/community.routes.ts)):** Added `availableUntil: { $gte: now }` to atomic approval reservation (`PATCH /requests/:id/respond`) to block approvals on expired listings, and expanded duplicate active-request check to `ACTIVE_COLLECTION_STATUSES`.
+- **Verification (2026-12-12):** Backend **78/78** (+2 new regression tests in `community_connect.test.ts` + expanded blind-count test in `operations_phase2.test.ts`), Frontend **7/7**, AI Service **11/11**, `backend` & `frontend` builds clean (exit code `0`).
+- **Next:** Awaiting user approval to begin **Phase 2 — Navigation and Design System**.

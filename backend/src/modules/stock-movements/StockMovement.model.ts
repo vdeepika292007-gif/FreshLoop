@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export const MOVEMENT_TYPES = ['receive', 'use', 'adjust', 'waste', 'transfer'] as const;
+export const MOVEMENT_TYPES = ['receive', 'use', 'adjust', 'waste', 'transfer', 'return'] as const;
 export type MovementType = typeof MOVEMENT_TYPES[number];
 
 export interface IStockMovement extends Document {
@@ -17,6 +17,9 @@ export interface IStockMovement extends Document {
   reason: string;
   reference?: string;
   source?: 'manual' | 'system' | 'external_pos';
+  idempotencyKey?: string;
+  refType?: string;
+  refId?: string;
   createdAt: Date;
 }
 
@@ -89,6 +92,18 @@ const StockMovementSchema = new Schema<IStockMovement>(
       enum: ['manual', 'system', 'external_pos'],
       default: 'manual',
     },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+    },
+    refType: {
+      type: String,
+      trim: true,
+    },
+    refId: {
+      type: String,
+      trim: true,
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },
@@ -98,5 +113,12 @@ const StockMovementSchema = new Schema<IStockMovement>(
 StockMovementSchema.index({ organizationId: 1, occurredAt: -1 });
 StockMovementSchema.index({ organizationId: 1, ingredientId: 1, occurredAt: -1 });
 StockMovementSchema.index({ organizationId: 1, batchId: 1, occurredAt: -1 });
+StockMovementSchema.index(
+  { organizationId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string', $gt: '' } },
+  }
+);
 
 export const StockMovementModel = mongoose.model<IStockMovement>('StockMovement', StockMovementSchema);

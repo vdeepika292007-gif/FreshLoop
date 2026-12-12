@@ -8,6 +8,17 @@ import { BranchModel } from '../modules/branches/Branch.model.js';
 import { SupplierModel } from '../modules/suppliers/Supplier.model.js';
 import { RecipeModel } from '../modules/recipes/Recipe.model.js';
 import { AuditEventModel } from '../modules/audit/AuditEvent.model.js';
+import { PurchaseModel } from '../modules/purchases/Purchase.model.js';
+import { ReceivingCheckModel } from '../modules/receiving/ReceivingCheck.model.js';
+import { SpotCountModel } from '../modules/spot-counts/SpotCount.model.js';
+import { DayCloseModel } from '../modules/day-closes/DayClose.model.js';
+import { SalesRecordModel } from '../modules/sales/SalesRecord.model.js';
+import { RecommendationModel } from '../modules/intelligence/Recommendation.model.js';
+import { SurplusItemModel } from '../modules/surplus/SurplusItem.model.js';
+import { CommunityPartnerModel } from '../modules/surplus/Partner.model.js';
+import { LeftoverModel } from '../modules/surplus/Leftover.model.js';
+import { UtilityLogModel } from '../modules/sustainability/UtilityLog.model.js';
+import { EquipmentModel, TemperatureLogModel, HoldTimerModel, OilLogModel, ComplianceDocModel } from '../modules/safety/SafetyModels.js';
 
 export async function seedOrganizationData(
   orgId: mongoose.Types.ObjectId,
@@ -30,6 +41,21 @@ export async function seedOrganizationData(
     SupplierModel.deleteMany({ organizationId: orgId }),
     RecipeModel.deleteMany({ organizationId: orgId }),
     AuditEventModel.deleteMany({ organizationId: orgId }),
+    PurchaseModel.deleteMany({ organizationId: orgId }),
+    ReceivingCheckModel.deleteMany({ organizationId: orgId }),
+    SpotCountModel.deleteMany({ organizationId: orgId }),
+    DayCloseModel.deleteMany({ organizationId: orgId }),
+    SalesRecordModel.deleteMany({ organizationId: orgId }),
+    RecommendationModel.deleteMany({ organizationId: orgId }),
+    SurplusItemModel.deleteMany({ organizationId: orgId }),
+    CommunityPartnerModel.deleteMany({ organizationId: orgId }),
+    LeftoverModel.deleteMany({ organizationId: orgId }),
+    UtilityLogModel.deleteMany({ organizationId: orgId }),
+    EquipmentModel.deleteMany({ organizationId: orgId }),
+    TemperatureLogModel.deleteMany({ organizationId: orgId }),
+    HoldTimerModel.deleteMany({ organizationId: orgId }),
+    OilLogModel.deleteMany({ organizationId: orgId }),
+    ComplianceDocModel.deleteMany({ organizationId: orgId }),
   ]);
 
   const now = Date.now();
@@ -605,6 +631,247 @@ export async function seedOrganizationData(
         humanReviewRequired: true,
       },
     ],
+  });
+
+  // 7. Planted Commercial Demo Scenarios (INR, Indian Restaurant Workflows)
+  // Scenario 1: Tomato ~35% price increase across recent purchases at FreshFarm Produce [Sample]
+  const tomatoRates = [42, 44, 43, 58];
+  for (let i = 0; i < tomatoRates.length; i++) {
+    const qty = 25;
+    const rate = tomatoRates[i];
+    await PurchaseModel.create({
+      organizationId: orgId,
+      branchId: mainBranch._id,
+      supplierName: 'FreshFarm Produce [Sample]',
+      invoiceNumber: `INV-FF-${1040 + i}`,
+      invoiceDate: new Date(now - (4 - i) * 7 * day),
+      lineItems: [
+        {
+          rawName: 'Tomatoes [Sample]',
+          ingredientId: ings['Tomatoes']._id,
+          quantity: qty,
+          unit: 'kg',
+          rate,
+          amount: qty * rate,
+          taxAmount: 0,
+        },
+      ],
+      subtotal: qty * rate,
+      taxTotal: 0,
+      total: qty * rate,
+      status: 'confirmed',
+      createdBy: userId,
+      confirmedBy: userId,
+      confirmedAt: new Date(now - (4 - i) * 7 * day),
+    });
+  }
+
+  // Scenario 3: Supplier repeatedly delivering less than billed quantity (Daily Dairy Supplies [Sample])
+  await ReceivingCheckModel.create([
+    {
+      organizationId: orgId,
+      branchId: mainBranch._id,
+      supplierName: 'Daily Dairy Supplies [Sample]',
+      invoiceNumber: 'INV-DD-201',
+      checkedBy: userId,
+      checkedAt: new Date(now - 9 * day),
+      items: [
+        {
+          ingredientId: ings['Paneer']._id,
+          itemName: 'Paneer [Sample]',
+          billedQty: 20,
+          receivedQty: 18,
+          unit: 'kg',
+          discrepancyQty: -2,
+          damagedQty: 0,
+        },
+      ],
+      hasDiscrepancy: true,
+      resolutionStatus: 'credit_requested',
+      resolutionNotes: '2 kg shortfall noted at receiving dock [Sample]',
+    },
+    {
+      organizationId: orgId,
+      branchId: mainBranch._id,
+      supplierName: 'Daily Dairy Supplies [Sample]',
+      invoiceNumber: 'INV-DD-208',
+      checkedBy: userId,
+      checkedAt: new Date(now - 3 * day),
+      items: [
+        {
+          ingredientId: ings['Milk']._id,
+          itemName: 'Milk [Sample]',
+          billedQty: 30,
+          receivedQty: 28,
+          unit: 'liters',
+          discrepancyQty: -2,
+          damagedQty: 0,
+        },
+      ],
+      hasDiscrepancy: true,
+      resolutionStatus: 'open',
+    },
+  ]);
+
+  // Scenario 4: Cooking-oil spot-counts showing repeated negative variance
+  for (let s = 0; s < 2; s++) {
+    await SpotCountModel.create({
+      organizationId: orgId,
+      branchId: mainBranch._id,
+      title: `Evening Oil Spot-Count #${s + 1} [Sample]`,
+      status: 'confirmed',
+      createdBy: userId,
+      confirmedBy: userId,
+      confirmedAt: new Date(now - (8 - s * 4) * day),
+      items: [
+        {
+          ingredientId: ings['Cooking oil']._id,
+          ingredientName: 'Cooking oil [Sample]',
+          unit: 'liters',
+          expectedQty: 24,
+          countedQty: 21.5,
+          varianceQty: -2.5,
+          reason: 'Frying station top-up / unrecorded usage [Sample]',
+        },
+      ],
+    });
+  }
+
+  // Scenario 5: Cold-room reading exceeding user-configured limit on power-cut day
+  const walkIn = await EquipmentModel.create({
+    organizationId: orgId,
+    branchId: mainBranch._id,
+    name: 'Walk-In Cold Room [Sample]',
+    equipmentType: 'cold_room',
+    minTempC: 1,
+    maxTempC: 4,
+    createdBy: userId,
+  });
+  await TemperatureLogModel.create([
+    {
+      organizationId: orgId,
+      equipmentId: walkIn._id,
+      equipmentName: walkIn.name,
+      tempC: 3.1,
+      isBreach: false,
+      recordedAt: new Date(now - 2 * day),
+      notes: 'Normal morning check [Sample]',
+      recordedBy: userId,
+    },
+    {
+      organizationId: orgId,
+      equipmentId: walkIn._id,
+      equipmentName: walkIn.name,
+      tempC: 7.4,
+      isBreach: true,
+      recordedAt: new Date(now - 1 * day),
+      notes: 'Documented 2-hour BESCOM power cut before DG backup stabilized [Sample]',
+      recordedBy: userId,
+    },
+  ]);
+
+  // Scenario 6 & 7: Cooked-rice leftovers + Surplus handover to sample community partner
+  const samplePartner = await CommunityPartnerModel.create({
+    organizationId: orgId,
+    name: 'Annapurna Seva Kitchen [Sample Partner]',
+    type: 'Community Kitchen',
+    contactName: 'Ramesh Rao (Sample)',
+    area: 'Indiranagar, Bengaluru',
+    verificationStatus: 'sample_demo',
+    verificationNotes: 'Sample demo partner record for workflow demonstration only.',
+    isSample: true,
+    createdBy: userId,
+  });
+
+  await LeftoverModel.create({
+    organizationId: orgId,
+    branchId: mainBranch._id,
+    itemName: 'Cooked Basmati Rice [Sample]',
+    quantity: 3.5,
+    unit: 'kg',
+    preparedAt: new Date(now - 1 * day),
+    storageInfo: 'Chilled GN pan, 3°C [Sample]',
+    reviewStatus: 'routed_to_surplus',
+    notes: 'Evening banquet surplus [Sample]',
+    recordedBy: userId,
+  });
+
+  await SurplusItemModel.create({
+    organizationId: orgId,
+    branchId: mainBranch._id,
+    itemName: 'Cooked Basmati Rice & Dal [Sample]',
+    quantity: 5,
+    unit: 'kg',
+    source: 'Evening Service',
+    storageInfo: 'Insulated food-grade cambro',
+    disposition: 'community_redistribution',
+    status: 'collected',
+    partnerId: samplePartner._id,
+    partnerName: samplePartner.name,
+    reviewChecklist: { storageVerified: true, packagingIntact: true, operatorApproved: true },
+    collectionDetails: 'Collected at 21:45 IST [Sample]',
+    handoverNotes: 'Handed over by shift supervisor [Sample]',
+    responsibleUserId: userId,
+    auditHistory: [
+      { status: 'listed', actorId: userId, at: new Date(now - 1 * day), note: 'Listed [Sample]' },
+      { status: 'collected', actorId: userId, at: new Date(now - 1 * day), note: 'Collected [Sample]' },
+    ],
+  });
+
+  // Scenario 9 & 10: Sales records & Day Closes (with intentional gap days)
+  const salesRows: any[] = [];
+  for (let d = 1; d <= 21; d++) {
+    if (d === 5 || d === 13) continue; // Intentional missing days for data-gap demonstration
+    const dateStr = new Date(now - d * day).toISOString().slice(0, 10);
+    const isFestivalWeekend = d === 6 || d === 7;
+    const qty = isFestivalWeekend ? 54 : 32 + (d % 5);
+    salesRows.push({
+      organizationId: orgId,
+      branchId: mainBranch._id,
+      saleDate: dateStr,
+      dishName: 'Paneer Tikka Masala',
+      quantitySold: qty,
+      revenue: qty * 320,
+      source: 'csv',
+      createdBy: userId,
+    });
+    if (d <= 7) {
+      await DayCloseModel.create({
+        organizationId: orgId,
+        branchId: mainBranch._id,
+        closeDate: dateStr,
+        salesTotal: qty * 320 + 18500,
+        coversCount: 95 + (isFestivalWeekend ? 40 : 0),
+        importantLeftovers: d <= 2 ? 'Cooked Basmati Rice ~3.5 kg [Sample]' : '',
+        notes: isFestivalWeekend ? 'Configured festival weekend rush [Sample]' : 'Standard service',
+        status: 'submitted',
+        createdBy: userId,
+        submittedBy: userId,
+        submittedAt: new Date(now - d * day),
+      });
+    }
+  }
+  await SalesRecordModel.insertMany(salesRows);
+
+  await UtilityLogModel.create({
+    organizationId: orgId,
+    branchId: mainBranch._id,
+    logDate: new Date(now - 1 * day).toISOString().slice(0, 10),
+    electricityKwh: 145,
+    waterLiters: 1200,
+    lpgKg: 18,
+    coversServed: 112,
+    notes: 'Sample daily utility reading',
+    recordedBy: userId,
+  });
+
+  await ComplianceDocModel.create({
+    organizationId: orgId,
+    category: 'Licence',
+    title: 'FSSAI State Licence [Sample Record]',
+    expiryDate: new Date(now + 45 * day),
+    notes: 'Sample record for compliance binder demonstration',
+    uploadedBy: userId,
   });
 
   return {

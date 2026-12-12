@@ -2,9 +2,12 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export const WASTE_REASONS = [
   'Spoilage',
+  'Expiry',
   'Preparation Waste',
-  'Plate Waste',
   'Overproduction',
+  'Plate Leftovers',
+  'Damaged Delivery',
+  'Plate Waste',
   'Damage / Spill',
   'Quality Review',
   'Other',
@@ -14,6 +17,7 @@ export type WasteReason = typeof WASTE_REASONS[number];
 
 export interface IWasteEvent extends Document {
   organizationId: mongoose.Types.ObjectId;
+  branchId?: mongoose.Types.ObjectId;
   batchId?: mongoose.Types.ObjectId;
   ingredientId: mongoose.Types.ObjectId;
   quantity: number;
@@ -21,6 +25,7 @@ export interface IWasteEvent extends Document {
   unitCost?: number;
   estimatedCost?: number;
   reason: WasteReason;
+  photoDocumentId?: mongoose.Types.ObjectId;
   notes?: string;
   recordedAt: Date;
   actorId: mongoose.Types.ObjectId;
@@ -34,6 +39,11 @@ const WasteEventSchema = new Schema<IWasteEvent>(
       type: Schema.Types.ObjectId,
       ref: 'Organization',
       required: true,
+      index: true,
+    },
+    branchId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Branch',
       index: true,
     },
     batchId: {

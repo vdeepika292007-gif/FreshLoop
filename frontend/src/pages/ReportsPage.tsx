@@ -6,6 +6,7 @@ import { Badge } from '../components/ui/Badge';
 import { Alert } from '../components/ui/Alert';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
+import { formatCurrency } from '../lib/format';
 
 export default function ReportsPage() {
   const { activeOrg } = useAuth();
@@ -86,10 +87,7 @@ export default function ReportsPage() {
         <Card className="p-5 border-forest-200 bg-forest-50/30">
           <div className="text-xs font-semibold uppercase text-charcoal-500">Current Active Inventory Value</div>
           <div className="mt-2 text-3xl font-extrabold text-forest-800 font-mono">
-            {new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: data?.financialSummary?.currency || 'USD',
-            }).format(data?.financialSummary?.totalInventoryValue ?? 0)}
+            {formatCurrency(data?.financialSummary?.totalInventoryValue ?? 0, data?.financialSummary?.currency || 'INR')}
           </div>
           <p className="mt-1 text-xs text-charcoal-500">Calculated from active batch balances & recorded unit costs</p>
         </Card>
@@ -97,10 +95,7 @@ export default function ReportsPage() {
         <Card className="p-5 border-red-200 bg-red-50/30">
           <div className="text-xs font-semibold uppercase text-charcoal-500">Total Logged Waste Cost (Last {period} Days)</div>
           <div className="mt-2 text-3xl font-extrabold text-red-700 font-mono">
-            {new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: data?.financialSummary?.currency || 'USD',
-            }).format(data?.financialSummary?.totalWasteCost ?? 0)}
+            {formatCurrency(data?.financialSummary?.totalWasteCost ?? 0, data?.financialSummary?.currency || 'INR')}
           </div>
           <p className="mt-1 text-xs text-charcoal-500">Sum of estimated discard costs across recorded waste events</p>
         </Card>
@@ -330,10 +325,7 @@ export default function ReportsPage() {
                         <td className="py-2.5 px-3 font-semibold text-charcoal-900">{p.supplier}</td>
                         <td className="py-2.5 px-3 font-mono">{p.deliveriesCount}</td>
                         <td className="py-2.5 px-3 font-mono font-bold text-forest-800">
-                          {new Intl.NumberFormat('en-US', {
-                            style: 'currency',
-                            currency: data?.financialSummary?.currency || 'USD',
-                          }).format(p.totalPurchaseCost)}
+                          {formatCurrency(p.totalPurchaseCost, data?.financialSummary?.currency || 'INR')}
                         </td>
                       </tr>
                     ))}
@@ -364,10 +356,7 @@ export default function ReportsPage() {
                     </div>
                     <div className="text-right font-mono">
                       <span className="font-bold text-forest-800 block">
-                        {new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: data?.financialSummary?.currency || 'USD',
-                        }).format(b.inventoryValue)}
+                        {formatCurrency(b.inventoryValue, data?.financialSummary?.currency || 'INR')}
                       </span>
                       <span className="text-[11px] text-charcoal-500">{b.batchCount} active lots</span>
                     </div>

@@ -8,6 +8,8 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { requestId } from './middleware/requestId.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { globalApiLimiter, aiLimiter, reportLimiter } from './middleware/rateLimiters.js';
+import { requireAuth, requireOrgMember, requireOrgType } from './middleware/auth.js';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { organizationRouter } from './modules/organizations/organization.routes.js';
@@ -23,6 +25,17 @@ import { branchRouter } from './modules/branches/branch.routes.js';
 import { supplierRouter } from './modules/suppliers/supplier.routes.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 import { recipeRouter } from './modules/recipes/recipe.routes.js';
+import { documentRouter } from './modules/documents/document.routes.js';
+import { purchaseRouter } from './modules/purchases/purchase.routes.js';
+import { receivingRouter } from './modules/receiving/receiving.routes.js';
+import { spotCountRouter } from './modules/spot-counts/spotCount.routes.js';
+import { dayCloseRouter } from './modules/day-closes/dayClose.routes.js';
+import { salesRouter } from './modules/sales/sales.routes.js';
+import { intelligenceRouter } from './modules/intelligence/intelligence.routes.js';
+import { surplusRouter } from './modules/surplus/surplus.routes.js';
+import { sustainabilityRouter } from './modules/sustainability/sustainability.routes.js';
+import { safetyRouter } from './modules/safety/safety.routes.js';
+import { communityRouter } from './modules/community/community.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -64,13 +77,42 @@ export function createApp(): Express {
   // Health and metrics routes
   app.use('/api', healthRouter);
 
-  // Prevent browser caching of dynamic authenticated API responses
-  app.use('/api/v1', (_req, res, next) => {
+  // Prevent browser caching of dynamic authenticated API responses & apply global rate limiting
+  app.use('/api/v1', globalApiLimiter, (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
     next();
   });
+
+  // Prevent NGO / Community Orgs from accessing restaurant-only operational endpoints
+  app.use(
+    [
+      '/api/v1/ingredients',
+      '/api/v1/batches',
+      '/api/v1/stock-movements',
+      '/api/v1/waste-events',
+      '/api/v1/alerts',
+      '/api/v1/dashboard',
+      '/api/v1/reports',
+      '/api/v1/insights',
+      '/api/v1/branches',
+      '/api/v1/suppliers',
+      '/api/v1/recipes',
+      '/api/v1/purchases',
+      '/api/v1/receiving',
+      '/api/v1/spot-counts',
+      '/api/v1/day-closes',
+      '/api/v1/sales',
+      '/api/v1/intelligence',
+      '/api/v1/surplus',
+      '/api/v1/sustainability',
+      '/api/v1/safety',
+    ],
+    requireAuth,
+    requireOrgMember,
+    requireOrgType(['restaurant', 'hotel'])
+  );
 
   // API v1 routes
   app.use('/api/v1/auth', authRouter);
@@ -81,12 +123,23 @@ export function createApp(): Express {
   app.use('/api/v1/waste-events', wasteRouter);
   app.use('/api/v1/alerts', alertsRouter);
   app.use('/api/v1/dashboard', dashboardRouter);
-  app.use('/api/v1/reports', reportsRouter);
-  app.use('/api/v1/insights', insightsRouter);
+  app.use('/api/v1/reports', reportLimiter, reportsRouter);
+  app.use('/api/v1/insights', aiLimiter, insightsRouter);
   app.use('/api/v1/branches', branchRouter);
   app.use('/api/v1/suppliers', supplierRouter);
   app.use('/api/v1/audit', auditRouter);
   app.use('/api/v1/recipes', recipeRouter);
+  app.use('/api/v1/documents', documentRouter);
+  app.use('/api/v1/purchases', purchaseRouter);
+  app.use('/api/v1/receiving', receivingRouter);
+  app.use('/api/v1/spot-counts', spotCountRouter);
+  app.use('/api/v1/day-closes', dayCloseRouter);
+  app.use('/api/v1/sales', salesRouter);
+  app.use('/api/v1/intelligence', intelligenceRouter);
+  app.use('/api/v1/surplus', surplusRouter);
+  app.use('/api/v1/sustainability', sustainabilityRouter);
+  app.use('/api/v1/safety', safetyRouter);
+  app.use('/api/v1/community', communityRouter);
 
   // Serve built frontend bundle on localhost:4000 for unified single-server usage
   if (env.NODE_ENV !== 'test') {

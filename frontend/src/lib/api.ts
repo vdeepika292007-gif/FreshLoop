@@ -2,27 +2,19 @@ const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export class ApiError extends Error {
   public statusCode: number;
+  public code?: string;
   public details?: unknown;
 
-  constructor(message: string, statusCode: number, details?: unknown) {
+  constructor(message: string, statusCode: number, details?: unknown, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.statusCode = statusCode;
+    this.code = code;
     this.details = details;
   }
 }
 
-let activeToken: string | null = localStorage.getItem('freshloop_token');
 let activeOrgId: string | null = localStorage.getItem('freshloop_org_id');
-
-export function setAuthToken(token: string | null) {
-  activeToken = token;
-  if (token) {
-    localStorage.setItem('freshloop_token', token);
-  } else {
-    localStorage.removeItem('freshloop_token');
-  }
-}
 
 export function setActiveOrganizationId(orgId: string | null) {
   activeOrgId = orgId;
@@ -42,12 +34,11 @@ export async function apiRequest<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
-  
-  const headers = new Headers(options.headers || {});
-  headers.set('Content-Type', 'application/json');
 
-  if (activeToken) {
-    headers.set('Authorization', `Bearer ${activeToken}`);
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = new Headers(options.headers || {});
+  if (!isFormData && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
   }
 
   const currentOrgId = getActiveOrganizationId();
@@ -58,7 +49,7 @@ export async function apiRequest<T>(
   const response = await fetch(url, {
     ...options,
     headers,
-    credentials: 'include', // Support HttpOnly cookies
+    credentials: 'include', // HttpOnly cookie session
     cache: 'no-store',
   });
 
@@ -83,11 +74,18 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    const detailMsg = Array.isArray(body?.details) && body.details.length > 0
-      ? body.details.map((d: any) => d?.message).filter(Boolean).join(', ')
+    const errObj = typeof body?.error === 'object' && body?.error !== null ? body.error : null;
+    const rawDetails = errObj?.details ?? body?.details;
+    const detailMsg = Array.isArray(rawDetails) && rawDetails.length > 0
+      ? rawDetails.map((d: any) => d?.message).filter(Boolean).join(', ')
       : '';
-    const errorMsg = detailMsg || body?.message || body?.error || `Request failed with status ${response.status}`;
-    throw new ApiError(errorMsg, response.status, body?.details);
+    const errorMsg =
+      detailMsg ||
+      errObj?.message ||
+      body?.message ||
+      (typeof body?.error === 'string' ? body.error : '') ||
+      `Request failed with status ${response.status}`;
+    throw new ApiError(errorMsg, response.status, rawDetails, errObj?.code);
   }
 
   return body as T;

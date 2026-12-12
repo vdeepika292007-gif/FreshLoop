@@ -36,10 +36,13 @@ class ErrorBoundary extends React.Component<
   }
 }
 import { AuthProvider } from '../features/auth/AuthContext';
+import { ToastProvider } from '../components/ui/Toast';
 import { AppLayout } from '../components/layout/AppLayout';
+import { NgoLayout } from '../components/layout/NgoLayout';
 import LandingPage from '../pages/LandingPage';
 import LoginPage from '../pages/LoginPage';
 import SignupPage from '../pages/SignupPage';
+import NgoSignupPage from '../pages/NgoSignupPage';
 import DashboardPage from '../pages/DashboardPage';
 import IngredientsPage from '../pages/IngredientsPage';
 import BatchesPage from '../pages/BatchesPage';
@@ -50,17 +53,39 @@ import ReportsPage from '../pages/ReportsPage';
 import InsightsPage from '../pages/InsightsPage';
 import SettingsPage from '../pages/SettingsPage';
 import OrganizationsPage from '../pages/OrganizationsPage';
+import PurchasesPage from '../pages/PurchasesPage';
+import ReceivingPage from '../pages/ReceivingPage';
+import SpotCountPage from '../pages/SpotCountPage';
+import DayClosePage from '../pages/DayClosePage';
+import IntelligencePage from '../pages/IntelligencePage';
+import PrepPlannerPage from '../pages/PrepPlannerPage';
+import SuppliersPage from '../pages/SuppliersPage';
+import SurplusPage from '../pages/SurplusPage';
+import SustainabilityPage from '../pages/SustainabilityPage';
+import SafetyPage from '../pages/SafetyPage';
+import CommunityConnectPage from '../pages/CommunityConnectPage';
+import CollectionTrackingPage from '../pages/CollectionTrackingPage';
+import NgoDashboardPage from '../pages/ngo/NgoDashboardPage';
+import NgoAvailablePage from '../pages/ngo/NgoAvailablePage';
+import NgoNotificationsPage from '../pages/ngo/NgoNotificationsPage';
+import NgoRequestsPage from '../pages/ngo/NgoRequestsPage';
+import NgoPickupsPage from '../pages/ngo/NgoPickupsPage';
+import NgoHistoryPage from '../pages/ngo/NgoHistoryPage';
+import NgoDistributionsPage from '../pages/ngo/NgoDistributionsPage';
+import NgoProfilePage from '../pages/ngo/NgoProfilePage';
 import NotFoundPage from '../pages/NotFoundPage';
 
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/ngo-signup" element={<NgoSignupPage />} />
 
         {/* Protected App Routes inside Main Shell */}
         <Route path="/app" element={<AppLayout />}>
@@ -69,6 +94,18 @@ export default function App() {
           <Route path="ingredients" element={<IngredientsPage />} />
           <Route path="batches" element={<BatchesPage />} />
           <Route path="stock-movements" element={<StockMovementsPage />} />
+          <Route path="purchases" element={<PurchasesPage />} />
+          <Route path="receiving" element={<ReceivingPage />} />
+          <Route path="spot-counts" element={<SpotCountPage />} />
+          <Route path="day-close" element={<DayClosePage />} />
+          <Route path="suppliers" element={<SuppliersPage />} />
+          <Route path="intelligence" element={<IntelligencePage />} />
+          <Route path="prep-planner" element={<PrepPlannerPage />} />
+          <Route path="surplus" element={<SurplusPage />} />
+          <Route path="sustainability" element={<SustainabilityPage />} />
+          <Route path="safety" element={<SafetyPage />} />
+          <Route path="community" element={<CommunityConnectPage />} />
+          <Route path="community/collections/:id" element={<CollectionTrackingPage />} />
           <Route path="waste" element={<WasteEventsPage />} />
           <Route path="alerts" element={<AlertsPage />} />
           <Route path="reports" element={<ReportsPage />} />
@@ -77,10 +114,25 @@ export default function App() {
           <Route path="settings" element={<SettingsPage />} />
         </Route>
 
+        {/* Protected NGO Community Portal Routes */}
+        <Route path="/ngo" element={<NgoLayout />}>
+          <Route index element={<Navigate to="/ngo/dashboard" replace />} />
+          <Route path="dashboard" element={<NgoDashboardPage />} />
+          <Route path="available" element={<NgoAvailablePage />} />
+          <Route path="notifications" element={<NgoNotificationsPage />} />
+          <Route path="requests" element={<NgoRequestsPage />} />
+          <Route path="pickups" element={<NgoPickupsPage />} />
+          <Route path="collections/:id" element={<CollectionTrackingPage />} />
+          <Route path="history" element={<NgoHistoryPage />} />
+          <Route path="distributions" element={<NgoDistributionsPage />} />
+          <Route path="profile" element={<NgoProfilePage />} />
+        </Route>
+
         {/* 404 Catch-All */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-      </AuthProvider>
+        </AuthProvider>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }

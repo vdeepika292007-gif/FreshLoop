@@ -19,9 +19,11 @@ def create_app(test_config=None):
     # Register Blueprints
     from app.routes.health import health_bp
     from app.routes.insights import insights_bp
+    from app.routes.ocr import ocr_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(insights_bp, url_prefix="/api/v1/insights")
+    app.register_blueprint(ocr_bp, url_prefix="/api/v1/ocr")
 
     # Global security / authentication for internal endpoints
     @app.before_request

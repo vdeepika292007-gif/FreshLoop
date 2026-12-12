@@ -10,9 +10,13 @@
   }
 
   body {
-    background-color: #f8f9fa;
+    background-color: #F7F8FA;
     color: #1f2937;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .font-display {
+    font-family: 'Playfair Display', Georgia, Cambria, 'Times New Roman', serif;
   }
 }
 

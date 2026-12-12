@@ -13,6 +13,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isDemoLoading, setIsDemoLoading] = useState(false);
+  const [isNgoDemoLoading, setIsNgoDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleDemoLogin = async () => {
@@ -20,15 +21,30 @@ export default function LoginPage() {
     setIsDemoLoading(true);
     try {
       const res = await api.post<{
-        token: string;
         user: any;
         organizations: any[];
       }>('/v1/auth/demo-login', {});
-      login(res.token, res.user, res.organizations);
+      login(res.user, res.organizations);
     } catch (err: any) {
       setError(err.message || 'Unable to launch demo restaurant right now.');
     } finally {
       setIsDemoLoading(false);
+    }
+  };
+
+  const handleDemoNgoLogin = async () => {
+    setError(null);
+    setIsNgoDemoLoading(true);
+    try {
+      const res = await api.post<{
+        user: any;
+        organizations: any[];
+      }>('/v1/auth/demo-ngo-login', {});
+      login(res.user, res.organizations);
+    } catch (err: any) {
+      setError(err.message || 'Unable to launch demo NGO portal right now.');
+    } finally {
+      setIsNgoDemoLoading(false);
     }
   };
 
@@ -39,12 +55,11 @@ export default function LoginPage() {
 
     try {
       const res = await api.post<{
-        token: string;
         user: any;
         organizations: any[];
       }>('/v1/auth/login', { email, password });
 
-      login(res.token, res.user, res.organizations);
+      login(res.user, res.organizations);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please verify your credentials.');
     } finally {
@@ -128,16 +143,34 @@ export default function LoginPage() {
                 isLoading={isDemoLoading}
               >
                 <Sparkles className="w-4 h-4 mr-1.5 text-amber-500" />
-                Explore Green Valley Bistro Demo
+                Explore Green Valley Bistro Demo (Restaurant)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full bg-white border-emerald-300 text-emerald-900 hover:bg-emerald-50"
+                onClick={handleDemoNgoLogin}
+                isLoading={isNgoDemoLoading}
+              >
+                Explore Hope Community Kitchen Demo (NGO)
               </Button>
             </div>
 
-            <p className="text-xs text-charcoal-600 text-center">
-              Don't have an account?{' '}
-              <Link to="/signup" className="font-semibold text-forest-600 hover:text-forest-700">
-                Create an organization
-              </Link>
-            </p>
+            <div className="text-xs text-charcoal-600 text-center space-y-1">
+              <p>
+                New restaurant / hotel?{' '}
+                <Link to="/signup" className="font-semibold text-forest-600 hover:text-forest-700">
+                  Create restaurant workspace
+                </Link>
+              </p>
+              <p>
+                NGO or community kitchen?{' '}
+                <Link to="/ngo-signup" className="font-semibold text-emerald-700 hover:text-emerald-800">
+                  Register NGO / Community Org
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </div>

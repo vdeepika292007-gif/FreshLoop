@@ -22,11 +22,10 @@ export default function SignupPage() {
     setIsDemoLoading(true);
     try {
       const res = await api.post<{
-        token: string;
         user: any;
         organizations: any[];
       }>('/v1/auth/demo-login', {});
-      login(res.token, res.user, res.organizations);
+      login(res.user, res.organizations);
     } catch (err: any) {
       setError(err.message || 'Unable to launch demo restaurant right now.');
     } finally {
@@ -41,7 +40,6 @@ export default function SignupPage() {
 
     try {
       const res = await api.post<{
-        token: string;
         user: any;
         organization: any;
       }>('/v1/auth/signup', {
@@ -51,7 +49,7 @@ export default function SignupPage() {
         organizationName: organizationName || undefined,
       });
 
-      signup(res.token, res.user, res.organization);
+      signup(res.user, res.organization);
     } catch (err: any) {
       setError(err.message || 'Sign up failed. Please check the provided information.');
     } finally {
@@ -168,12 +166,20 @@ export default function SignupPage() {
               </Button>
             </div>
 
-            <p className="text-xs text-charcoal-600 text-center">
-              Already have an account?{' '}
-              <Link to="/login" className="font-semibold text-forest-600 hover:text-forest-700">
-                Sign in
-              </Link>
-            </p>
+            <div className="text-xs text-charcoal-600 text-center space-y-1">
+              <p>
+                NGO or Community Organisation?{' '}
+                <Link to="/ngo-signup" className="font-semibold text-emerald-700 hover:text-emerald-800">
+                  Register NGO Portal
+                </Link>
+              </p>
+              <p>
+                Already have an account?{' '}
+                <Link to="/login" className="font-semibold text-forest-600 hover:text-forest-700">
+                  Sign in
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </div>

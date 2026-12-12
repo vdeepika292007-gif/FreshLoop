@@ -3,13 +3,15 @@ import { ZodError } from 'zod';
 
 export class AppError extends Error {
   public readonly statusCode: number;
+  public readonly code: string;
   public readonly isOperational: boolean;
   public readonly errors?: unknown;
 
-  constructor(message: string, statusCode = 500, errors?: unknown) {
+  constructor(message: string, statusCode = 500, errors?: unknown, code?: string) {
     super(message);
     this.name = this.constructor.name;
     this.statusCode = statusCode;
+    this.code = code || this.name.replace(/Error$/, '').toUpperCase() || 'INTERNAL_ERROR';
     this.isOperational = true;
     this.errors = errors;
     Error.captureStackTrace(this, this.constructor);
@@ -58,10 +60,13 @@ export function errorHandler(
   if (err instanceof ZodError) {
     res.status(400).json({
       success: false,
-      error: 'Validation Error',
       message: 'One or more fields failed validation',
-      details: err.flatten().fieldErrors,
-      requestId,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'One or more fields failed validation',
+        details: err.flatten().fieldErrors,
+        requestId,
+      },
     });
     return;
   }
@@ -69,10 +74,13 @@ export function errorHandler(
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       success: false,
-      error: err.name,
       message: err.message,
-      ...(err.errors ? { details: err.errors } : {}),
-      requestId,
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.errors ? { details: err.errors } : {}),
+        requestId,
+      },
     });
     return;
   }
@@ -81,9 +89,12 @@ export function errorHandler(
   if ((err as { code?: number }).code === 11000) {
     res.status(409).json({
       success: false,
-      error: 'ConflictError',
       message: 'A resource with duplicate unique key already exists',
-      requestId,
+      error: {
+        code: 'DUPLICATE_KEY',
+        message: 'A resource with duplicate unique key already exists',
+        requestId,
+      },
     });
     return;
   }
@@ -92,9 +103,12 @@ export function errorHandler(
   if (err.name === 'CastError') {
     res.status(400).json({
       success: false,
-      error: 'BadRequestError',
       message: 'Invalid ID format',
-      requestId,
+      error: {
+        code: 'INVALID_ID',
+        message: 'Invalid ID format',
+        requestId,
+      },
     });
     return;
   }
@@ -103,8 +117,11 @@ export function errorHandler(
 
   res.status(500).json({
     success: false,
-    error: 'InternalServerError',
     message: 'An unexpected internal server error occurred',
-    requestId,
+    error: {
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'An unexpected internal server error occurred',
+      requestId,
+    },
   });
 }

@@ -6,17 +6,32 @@ export interface User {
   createdAt: string;
 }
 
+export type UserRole = 'owner' | 'admin' | 'manager' | 'staff' | 'receiving' | 'compliance' | 'viewer';
+export type OrganizationType = 'restaurant' | 'hotel' | 'ngo' | 'community_org';
+export type VerificationStatus = 'pending_verification' | 'under_review' | 'verified' | 'rejected' | 'suspended';
+
 export interface Organization {
   id: string;
   name: string;
   slug: string;
+  organizationType?: OrganizationType;
+  verificationStatus?: VerificationStatus;
   timezone: string;
   currency: string;
   settings?: {
     reminderLeadDays?: number;
     allowNegativeStock?: boolean;
   };
-  role: 'owner' | 'admin' | 'manager' | 'staff' | 'viewer';
+  location?: {
+    address?: string;
+    city?: string;
+    serviceAreas?: string[];
+    operatingRadiusKm?: number;
+    coordinates?: { lat: number; lng: number };
+  };
+  ngoProfile?: Record<string, any>;
+  role: UserRole;
+  permissions?: string[];
   createdAt: string;
 }
 
@@ -24,7 +39,7 @@ export interface Membership {
   id: string;
   organizationId: string;
   userId: string;
-  role: 'owner' | 'admin' | 'manager' | 'staff' | 'viewer';
+  role: UserRole;
   status: 'active' | 'invited' | 'disabled';
   user?: User;
 }

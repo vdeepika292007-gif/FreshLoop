@@ -1,6 +1,8 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export type UserRole = 'owner' | 'admin' | 'manager' | 'staff' | 'viewer';
+import { USER_ROLES, UserRole } from '../../config/permissions.js';
+
+export type { UserRole };
 
 export interface IMembership extends Document {
   organizationId: mongoose.Types.ObjectId;
@@ -27,7 +29,7 @@ const MembershipSchema = new Schema<IMembership>(
     },
     role: {
       type: String,
-      enum: ['owner', 'admin', 'manager', 'staff', 'viewer'],
+      enum: USER_ROLES,
       default: 'staff',
       required: true,
     },

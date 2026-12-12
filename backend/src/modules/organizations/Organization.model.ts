@@ -1,8 +1,25 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+export const ORGANIZATION_TYPES = ['restaurant', 'hotel', 'ngo', 'community_org'] as const;
+export type OrganizationType = typeof ORGANIZATION_TYPES[number];
+
+export const VERIFICATION_STATUSES = [
+  'pending_verification',
+  'under_review',
+  'verified',
+  'rejected',
+  'suspended',
+] as const;
+export type VerificationStatus = typeof VERIFICATION_STATUSES[number];
+
 export interface IOrganization extends Document {
   name: string;
   slug: string;
+  organizationType: OrganizationType;
+  verificationStatus: VerificationStatus;
+  verificationNotes?: string;
+  verifiedBy?: mongoose.Types.ObjectId;
+  verifiedAt?: Date;
   timezone: string;
   currency: string;
   settings: {
@@ -13,6 +30,28 @@ export interface IOrganization extends Document {
     cuisineType?: string;
     address?: string;
     phone?: string;
+  };
+  location?: {
+    address?: string;
+    city?: string;
+    serviceAreas?: string[];
+    operatingRadiusKm?: number;
+    coordinates?: {
+      lat: number;
+      lng: number;
+    };
+  };
+  ngoProfile?: {
+    orgSubType?: string;
+    registrationNumber?: string;
+    contactPerson?: string;
+    officialEmail?: string;
+    phone?: string;
+    acceptedFoodCategories?: string[];
+    collectionCapacityKg?: number;
+    operatingHours?: string;
+    pickupAvailability?: string;
+    supportingDocIds?: mongoose.Types.ObjectId[];
   };
   notificationPrefs?: {
     enableLowStockAlerts: boolean;
@@ -41,13 +80,30 @@ const OrganizationSchema = new Schema<IOrganization>(
       trim: true,
       index: true,
     },
+    organizationType: {
+      type: String,
+      enum: ORGANIZATION_TYPES,
+      default: 'restaurant',
+      required: true,
+      index: true,
+    },
+    verificationStatus: {
+      type: String,
+      enum: VERIFICATION_STATUSES,
+      default: 'verified',
+      required: true,
+      index: true,
+    },
+    verificationNotes: { type: String, trim: true, default: '' },
+    verifiedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    verifiedAt: { type: Date },
     timezone: {
       type: String,
-      default: 'UTC',
+      default: 'Asia/Kolkata',
     },
     currency: {
       type: String,
-      default: 'USD',
+      default: 'INR',
     },
     settings: {
       reminderLeadDays: {
@@ -65,6 +121,28 @@ const OrganizationSchema = new Schema<IOrganization>(
       cuisineType: { type: String, trim: true, default: '' },
       address: { type: String, trim: true, default: '' },
       phone: { type: String, trim: true, default: '' },
+    },
+    location: {
+      address: { type: String, trim: true, default: '' },
+      city: { type: String, trim: true, default: '' },
+      serviceAreas: { type: [String], default: [] },
+      operatingRadiusKm: { type: Number, min: 1, max: 500, default: 15 },
+      coordinates: {
+        lat: { type: Number },
+        lng: { type: Number },
+      },
+    },
+    ngoProfile: {
+      orgSubType: { type: String, trim: true, default: '' },
+      registrationNumber: { type: String, trim: true, default: '' },
+      contactPerson: { type: String, trim: true, default: '' },
+      officialEmail: { type: String, trim: true, default: '' },
+      phone: { type: String, trim: true, default: '' },
+      acceptedFoodCategories: { type: [String], default: [] },
+      collectionCapacityKg: { type: Number, min: 0, default: 50 },
+      operatingHours: { type: String, trim: true, default: '' },
+      pickupAvailability: { type: String, trim: true, default: '' },
+      supportingDocIds: { type: [Schema.Types.ObjectId], ref: 'Document', default: [] },
     },
     notificationPrefs: {
       enableLowStockAlerts: { type: Boolean, default: true },

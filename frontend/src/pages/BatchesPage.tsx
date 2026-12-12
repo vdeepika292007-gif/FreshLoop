@@ -603,7 +603,7 @@ export default function BatchesPage() {
                   onChange={(e) => setReceiveData({ ...receiveData, deliveryReference: e.target.value })}
                 />
                 <Input
-                  label={`Unit Cost (${activeOrg?.currency || 'USD'})`}
+                  label={`Unit Cost (${activeOrg?.currency || 'INR'})`}
                   type="number"
                   step="any"
                   min="0"

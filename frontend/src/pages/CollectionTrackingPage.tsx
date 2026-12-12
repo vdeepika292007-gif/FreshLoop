@@ -1,0 +1,321 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { ArrowLeft, Radio, Square, CheckCircle2, MapPin } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Badge } from '../components/ui/Badge';
+import { Alert } from '../components/ui/Alert';
+import { CollectionMap } from '../components/community/CollectionMap';
+import { useAuth } from '../features/auth/AuthContext';
+import { api } from '../lib/api';
+import { formatDateTime } from '../lib/format';
+
+const JOURNEY_STAGES = [
+  { key: 'published', label: 'Surplus Published' },
+  { key: 'notified', label: 'NGOs Notified' },
+  { key: 'requested', label: 'NGO Request Received' },
+  { key: 'approved', label: 'Restaurant Approved' },
+  { key: 'pickup_scheduled', label: 'Pickup Scheduled' },
+  { key: 'ngo_preparing', label: 'NGO Preparing' },
+  { key: 'en_route', label: 'NGO En Route' },
+  { key: 'arrived', label: 'NGO Arrived' },
+  { key: 'handover_in_progress', label: 'Handover in Progress' },
+  { key: 'collected', label: 'Collected' },
+  { key: 'completed', label: 'Completed' },
+];
+
+const STAGE_INDEX: Record<string, number> = {
+  requested: 2,
+  under_review: 2,
+  approved: 3,
+  pickup_scheduled: 4,
+  ngo_preparing: 5,
+  en_route: 6,
+  arrived: 7,
+  handover_in_progress: 8,
+  collected: 9,
+  partially_collected: 9,
+  completed: 10,
+};
+
+export default function CollectionTrackingPage() {
+  const { id } = useParams<{ id: string }>();
+  const { activeOrg } = useAuth();
+  const tz = activeOrg?.timezone || 'Asia/Kolkata';
+  const isNgo = activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org';
+
+  const [collection, setCollection] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [collectedQty, setCollectedQty] = useState('');
+  const [geoMessage, setGeoMessage] = useState<string | null>(null);
+  const [sharingLocally, setSharingLocally] = useState(false);
+  const watchIdRef = useRef<number | null>(null);
+
+  const loadCollection = async () => {
+    if (!id) return;
+    try {
+      const res = await api.get<{ data: any }>(`/v1/community/collections/${id}`);
+      setCollection(res.data);
+      if (!collectedQty) {
+        setCollectedQty(String(res.data.approvedQuantity || res.data.requestedQuantity || ''));
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to load collection tracking');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCollection();
+    const interval = setInterval(loadCollection, 15000);
+    return () => {
+      clearInterval(interval);
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
+  }, [id]);
+
+  const isActiveStage =
+    collection &&
+    ['approved', 'pickup_scheduled', 'ngo_preparing', 'en_route', 'arrived', 'handover_in_progress'].includes(
+      collection.status
+    );
+
+  const startLocationSharing = () => {
+    setError(null);
+    setGeoMessage(null);
+    if (!navigator.geolocation) {
+      setGeoMessage('Browser geolocation is unavailable on this device. Use manual stage updates below.');
+      return;
+    }
+
+    const sendCoords = async (pos: GeolocationPosition) => {
+      try {
+        await api.post(`/v1/community/ngo/requests/${id}/location`, {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracyMeters: Math.round(pos.coords.accuracy),
+          permissionState: 'granted',
+        });
+        setSharingLocally(true);
+        setGeoMessage('Live location shared with the restaurant.');
+        await loadCollection();
+      } catch (err: any) {
+        setError(err.message || 'Failed to send location update');
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        sendCoords(pos);
+        watchIdRef.current = navigator.geolocation.watchPosition(sendCoords, () => {}, {
+          enableHighAccuracy: true,
+          maximumAge: 15000,
+          timeout: 15000,
+        });
+      },
+      (geoErr) => {
+        setSharingLocally(false);
+        setGeoMessage(
+          geoErr.code === 1
+            ? 'Location permission was denied. You can still update your pickup stage manually below.'
+            : 'Unable to acquire GPS fix right now. Use manual stage updates below.'
+        );
+      }
+    );
+  };
+
+  const stopLocationSharing = async () => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setSharingLocally(false);
+    try {
+      await api.post(`/v1/community/ngo/requests/${id}/location/stop`, {});
+      setGeoMessage('Location sharing stopped.');
+      await loadCollection();
+    } catch (err: any) {
+      setError(err.message || 'Failed to stop sharing');
+    }
+  };
+
+  const handleStageUpdate = async (stage: string) => {
+    setError(null);
+    try {
+      await api.patch(`/v1/community/ngo/requests/${id}/stage`, { stage });
+      setSuccess(`Updated stage to ${stage.replace(/_/g, ' ')}.`);
+      await loadCollection();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update stage');
+    }
+  };
+
+  const handleConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const endpoint = isNgo
+        ? `/v1/community/ngo/requests/${id}/confirm-receipt`
+        : `/v1/community/requests/${id}/confirm-handover`;
+      await api.post(endpoint, { collectedQuantity: Number(collectedQty) });
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      setSharingLocally(false);
+      setSuccess(isNgo ? 'Receipt confirmed!' : 'Handover confirmed!');
+      await loadCollection();
+    } catch (err: any) {
+      setError(err.message || 'Failed to confirm handover');
+    }
+  };
+
+  if (loading) return <div className="h-64 bg-white border border-gray-200 rounded-xl animate-pulse" />;
+  if (!collection) return <Alert variant="danger">{error || 'Collection not found'}</Alert>;
+
+  const activeIdx = STAGE_INDEX[collection.status] ?? 2;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link
+            to={isNgo ? '/ngo/pickups' : '/app/community'}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline mb-1"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to {isNgo ? 'Pickups' : 'Community Connect'}
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
+            {collection.foodName}
+          </h1>
+          <p className="text-xs text-gray-500">
+            {collection.restaurantName} &rarr; {collection.ngoName} &bull; Approved:{' '}
+            <strong>{collection.approvedQuantity || collection.requestedQuantity} {collection.unit}</strong>
+          </p>
+        </div>
+        <Badge variant={['collected', 'completed'].includes(collection.status) ? 'success' : 'warning'}>
+          {collection.status.replace(/_/g, ' ').toUpperCase()}
+        </Badge>
+      </div>
+
+      {error && <Alert variant="danger">{error}</Alert>}
+      {success && <Alert variant="success">{success}</Alert>}
+      {geoMessage && <Alert variant="info">{geoMessage}</Alert>}
+
+      {/* 11-Stage Collection Journey */}
+      <Card>
+        <CardHeader><CardTitle>Collection Journey</CardTitle></CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
+            {JOURNEY_STAGES.map((st, idx) => {
+              const done = idx <= activeIdx;
+              return (
+                <div
+                  key={st.key}
+                  className={`p-2.5 rounded-lg border ${
+                    done
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
+                      : 'bg-gray-50 border-gray-200 text-gray-400'
+                  }`}
+                >
+                  <span className="block text-[10px] opacity-75">Step {idx + 1}</span>
+                  <span>{st.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Live Map & Coordinates */}
+      <CollectionMap
+        restaurantName={collection.restaurantName}
+        pickupLocation={collection.listing?.pickupLocation}
+        ngoName={collection.ngoName}
+        tracking={collection.tracking}
+        currentStatus={collection.status}
+        timeZone={tz}
+      />
+
+      {/* NGO Live Tracking & Stage Controls */}
+      {isNgo && isActiveStage && (
+        <Card className="border-emerald-200">
+          <CardHeader><CardTitle>NGO Pickup &amp; Location Controls</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {!collection.tracking?.isLocationSharingActive && !sharingLocally ? (
+                <Button size="sm" onClick={startLocationSharing}>
+                  <Radio className="w-4 h-4 mr-1.5" /> Share Live Location (Explicit Permission)
+                </Button>
+              ) : (
+                <Button size="sm" variant="danger" onClick={stopLocationSharing}>
+                  <Square className="w-3.5 h-3.5 mr-1.5" /> Stop Sharing Location
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
+              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('ngo_preparing')}>
+                Preparing for Pickup
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('en_route')}>
+                <MapPin className="w-3.5 h-3.5 mr-1" /> En Route
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('arrived')}>
+                Arrived at Restaurant
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('handover_in_progress')}>
+                Handover in Progress
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Handover / Receipt Confirmation */}
+      {isActiveStage &&
+        ((isNgo && !collection.ngoReceiptConfirmed) || (!isNgo && !collection.restaurantHandoverConfirmed)) && (
+          <Card className="border-forest-200">
+            <CardHeader>
+              <CardTitle>{isNgo ? 'Confirm Food Receipt' : 'Confirm Food Handover'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleConfirm} className="flex flex-col sm:flex-row gap-3 items-end">
+                <Input
+                  label={`Actual Collected Quantity (${collection.unit})`}
+                  type="number"
+                  step="any"
+                  required
+                  value={collectedQty}
+                  onChange={(e) => setCollectedQty(e.target.value)}
+                />
+                <Button type="submit" size="sm">
+                  <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                  {isNgo ? 'Confirm Receipt' : 'Confirm Handover'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+      {/* Audit Timeline */}
+      <Card>
+        <CardHeader><CardTitle>Activity Timeline</CardTitle></CardHeader>
+        <CardContent className="space-y-2 text-xs">
+          {(collection.auditTrail || []).map((ev: any, idx: number) => (
+            <div key={idx} className="p-2.5 rounded bg-gray-50 border border-gray-200 flex justify-between">
+              <span><strong>{ev.status.replace(/_/g, ' ').toUpperCase()}</strong> &bull; {ev.note}</span>
+              <span className="text-gray-400">{formatDateTime(ev.at, tz)}</span>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

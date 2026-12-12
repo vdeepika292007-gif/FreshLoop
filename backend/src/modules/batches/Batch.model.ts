@@ -1,8 +1,10 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 export const DATE_LABEL_TYPES = [
+  'Expiry Date',
   'Use By',
   'Best Before',
+  'Internal Review Date',
   'Received Date',
   'Custom Review Date',
 ] as const;

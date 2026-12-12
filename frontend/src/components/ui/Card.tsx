@@ -11,7 +11,7 @@ export const Card: React.FC<CardProps> = ({ children, className, hoverable, ...p
     <div
       className={twMerge(
         clsx(
-          'bg-white border border-gray-200/80 rounded-xl p-5 shadow-sm',
+          'bg-white border border-gray-200/80 rounded-2xl p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]',
           hoverable && 'hover:shadow-md hover:border-gray-300 transition-all duration-150',
           className
         )
