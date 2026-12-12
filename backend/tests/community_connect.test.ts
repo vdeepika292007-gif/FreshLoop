@@ -576,4 +576,48 @@ describe('Community Connect: Two-Sided Restaurant <-> NGO Ecosystem', () => {
     const realAfter = await CommunityListingModel.findById(realExpired._id).lean().exec();
     expect(realAfter?.status).toBe('expired');
   });
+
+  it('8. Impact reporting separates published/approved/collected/distributed; over-distribution blocked; verification audited', async () => {
+    // Test 4 logged a distribution of 18 (the full collectedQuantity of request1Id).
+    // Attempting to log an additional distribution for the same request must be rejected (400).
+    const overDist = await request(app)
+      .post('/api/v1/community/ngo/distributions')
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({
+        requestId: request1Id,
+        quantityDistributed: 1,
+        distributionMethod: 'Community Kitchen',
+      });
+    expect(overDist.status).toBe(400);
+
+    const impactRes = await request(app)
+      .get('/api/v1/community/restaurant/impact')
+      .set('Authorization', `Bearer ${rest1Token}`)
+      .set('X-Organization-Id', rest1Id);
+    expect(impactRes.status).toBe(200);
+    expect(impactRes.body.data.totalPublishedQuantity).toBeGreaterThanOrEqual(40);
+    expect(impactRes.body.data.totalApprovedQuantity).toBeGreaterThanOrEqual(20);
+    expect(impactRes.body.data.totalCollectedQuantity).toBe(18);
+    expect(impactRes.body.data.totalDistributedQuantity).toBe(18);
+    expect(impactRes.body.data.partialCollectionsCount).toBe(1);
+    expect(impactRes.body.data.collectionCompletionRatePct).toBeGreaterThan(0);
+
+    // NGO verification update creates an audit event
+    const auditEvent = await AuditEventModel.findOne({
+      organizationId: rest1Id,
+      action: 'NGO_VERIFICATION_UPDATED',
+    })
+      .lean()
+      .exec();
+    expect(auditEvent).toBeTruthy();
+
+    // NGO cannot call admin verify endpoint
+    const ngoSelfVerify = await request(app)
+      .patch(`/api/v1/community/admin/ngos/${ngo1Id}/verify`)
+      .set('Authorization', `Bearer ${ngo1Token}`)
+      .set('X-Organization-Id', ngo1Id)
+      .send({ verificationStatus: 'verified' });
+    expect(ngoSelfVerify.status).toBe(403);
+  });
 });

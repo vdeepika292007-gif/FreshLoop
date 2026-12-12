@@ -1,12 +1,21 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Bell, CheckCheck } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuth } from '../../features/auth/AuthContext';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
+
+function getNotificationTarget(n: any): string | null {
+  if (n.relatedType === 'CommunityRequest' && n.relatedId) return `/ngo/collections/${n.relatedId}`;
+  if (n.relatedType === 'CommunityListing') return '/ngo/available';
+  if (n.relatedType === 'Organization') return '/ngo/profile';
+  return null;
+}
 
 export default function NgoNotificationsPage() {
   const { activeOrg } = useAuth();
@@ -30,24 +39,24 @@ export default function NgoNotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">Notifications</h1>
-          <p className="text-xs text-gray-500 mt-0.5">Updates on matching surplus food, approvals, and scheduled pickups.</p>
-        </div>
-        {items.some((i) => !i.isRead) && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={async () => {
-              await api.post('/v1/community/notifications/read-all', {});
-              await loadData();
-            }}
-          >
-            <CheckCheck className="w-4 h-4 mr-1.5" /> Mark All Read
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Notifications"
+        description="Updates on matching surplus food, approvals, and scheduled pickups."
+        actions={
+          items.some((i) => !i.isRead) ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                await api.post('/v1/community/notifications/read-all', {});
+                await loadData();
+              }}
+            >
+              <CheckCheck className="w-4 h-4 mr-1.5" /> Mark All Read
+            </Button>
+          ) : undefined
+        }
+      />
 
       {loading ? (
         <div className="h-36 bg-white border border-gray-200 rounded-xl animate-pulse" />
@@ -66,18 +75,25 @@ export default function NgoNotificationsPage() {
                   <p className="text-gray-600 mt-1">{n.message}</p>
                   <p className="text-[11px] text-gray-400 mt-1">{formatDateTime(n.createdAt, tz)}</p>
                 </div>
-                {!n.isRead && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await api.patch(`/v1/community/notifications/${n.id}/read`, {});
-                      await loadData();
-                    }}
-                  >
-                    Mark Read
-                  </Button>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {getNotificationTarget(n) && (
+                    <Link to={getNotificationTarget(n)!} className="text-xs font-semibold text-forest-700 hover:underline">
+                      Open &rarr;
+                    </Link>
+                  )}
+                  {!n.isRead && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await api.patch(`/v1/community/notifications/${n.id}/read`, {});
+                        await loadData();
+                      }}
+                    >
+                      Mark Read
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ))}

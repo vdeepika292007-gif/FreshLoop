@@ -8,6 +8,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Alert } from '../../components/ui/Alert';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { WorkflowStepper } from '../../components/ui/WorkflowStepper';
 import { useAuth } from '../../features/auth/AuthContext';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -19,6 +21,7 @@ export default function NgoAvailablePage() {
   const [listings, setListings] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
+  const [minQty, setMinQty] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -71,12 +74,11 @@ export default function NgoAvailablePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">Available Food Near You</h1>
-        <p className="text-xs text-gray-500 mt-0.5">
-          Published surplus food from participating restaurants and hotels.
-        </p>
-      </div>
+      <PageHeader
+        title="Food Nearby"
+        technicalSubtitle="Available Surplus"
+        description="Published surplus food from verified restaurants and hotels in your service area."
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Input placeholder="Search food, restaurant, or area..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -91,6 +93,13 @@ export default function NgoAvailablePage() {
             { value: 'Bakery', label: 'Bakery' },
           ]}
         />
+        <Input
+          type="number"
+          min="0"
+          placeholder="Min quantity (optional)"
+          value={minQty}
+          onChange={(e) => setMinQty(e.target.value)}
+        />
       </div>
 
       {error && <Alert variant="danger">{error}</Alert>}
@@ -102,7 +111,9 @@ export default function NgoAvailablePage() {
         <EmptyState icon={Utensils} title="No matching surplus listings available" description="Check back soon or broaden your category and area filters." />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {listings.map((l) => (
+          {listings
+            .filter((l) => !minQty || Number(l.quantityRemaining) >= Number(minQty))
+            .map((l) => (
             <Card key={l.id}>
               <CardContent className="p-5 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -142,39 +153,73 @@ export default function NgoAvailablePage() {
       )}
 
       <Modal isOpen={Boolean(selected)} onClose={() => setSelected(null)} title={`Request: ${selected?.foodName || ''}`}>
-        {!confirmStep ? (
-          <div className="space-y-4">
-            <Input
-              label={`Quantity to Request (Max ${selected?.quantityRemaining} ${selected?.unit})`}
-              type="number"
-              step="any"
-              max={selected?.quantityRemaining}
-              value={requestedQuantity}
-              onChange={(e) => setRequestedQuantity(e.target.value)}
-            />
-            <Input
-              label="Preferred Pickup Time"
-              type="datetime-local"
-              value={preferredPickupTime}
-              onChange={(e) => setPreferredPickupTime(e.target.value)}
-            />
-            <Input label="Collection Notes (Optional)" value={ngoNotes} onChange={(e) => setNgoNotes(e.target.value)} placeholder="e.g. Bringing insulated food containers" />
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setSelected(null)}>Cancel</Button>
-              <Button type="button" onClick={() => setConfirmStep(true)}>Review Request</Button>
+        <div className="space-y-4">
+          <WorkflowStepper
+            steps={[
+              { id: 'details', label: 'Quantity & Pickup', description: 'Specify needed amount' },
+              { id: 'review', label: 'Review & Submit', description: 'Confirm before sending' },
+            ]}
+            currentStepIndex={confirmStep ? 1 : 0}
+            onStepClick={(idx) => setConfirmStep(idx === 1)}
+          />
+          {!confirmStep ? (
+            <div className="space-y-4">
+              <Input
+                label={`Quantity to Request (Max ${selected?.quantityRemaining} ${selected?.unit}) *`}
+                type="number"
+                step="any"
+                min="0.01"
+                max={selected?.quantityRemaining}
+                value={requestedQuantity}
+                onChange={(e) => setRequestedQuantity(e.target.value)}
+              />
+              <Input
+                label="Preferred Pickup Time *"
+                type="datetime-local"
+                value={preferredPickupTime}
+                onChange={(e) => setPreferredPickupTime(e.target.value)}
+              />
+              <Input
+                label="Collection Notes (Optional)"
+                value={ngoNotes}
+                onChange={(e) => setNgoNotes(e.target.value)}
+                placeholder="e.g. Bringing insulated food containers"
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setSelected(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    !requestedQuantity ||
+                    Number(requestedQuantity) <= 0 ||
+                    Number(requestedQuantity) > Number(selected?.quantityRemaining || 0)
+                  }
+                  onClick={() => setConfirmStep(true)}
+                >
+                  Review Request
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="space-y-4 text-xs">
-            <Alert variant="info">
-              Confirm requesting <strong>{requestedQuantity} {selected?.unit}</strong> of <strong>{selected?.foodName}</strong> from <strong>{selected?.restaurantName}</strong>.
-            </Alert>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setConfirmStep(false)}>Back</Button>
-              <Button type="button" onClick={handleSubmitRequest}>Submit Request</Button>
+          ) : (
+            <div className="space-y-4 text-xs">
+              <Alert variant="info">
+                Confirm requesting <strong>{requestedQuantity} {selected?.unit}</strong> of{' '}
+                <strong>{selected?.foodName}</strong> from <strong>{selected?.restaurantName}</strong>. Submitting
+                notifies the restaurant; food is reserved only once they approve.
+              </Alert>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setConfirmStep(false)}>
+                  Back
+                </Button>
+                <Button type="button" onClick={handleSubmitRequest}>
+                  Submit Request
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </Modal>
     </div>
   );

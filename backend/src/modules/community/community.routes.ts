@@ -787,18 +787,53 @@ communityRouter.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const orgId = getAuthOrgId(req);
-      const [listings, completedRequests] = await Promise.all([
+      const [listings, allRequests] = await Promise.all([
         CommunityListingModel.find({ organizationId: orgId }).lean().exec(),
-        CommunityRequestModel.find({
-          restaurantOrgId: orgId,
-          status: { $in: ['collected', 'partially_collected', 'completed'] },
-        })
-          .lean()
-          .exec(),
+        CommunityRequestModel.find({ restaurantOrgId: orgId }).lean().exec(),
       ]);
 
+      const nonDraftListings = listings.filter((l) => l.status !== 'draft');
+      const totalPublishedQuantity =
+        Math.round(nonDraftListings.reduce((s, l) => s + (l.quantityAvailable || 0), 0) * 100) / 100;
+      const totalRequestedQuantity =
+        Math.round(allRequests.reduce((s, r) => s + (r.requestedQuantity || 0), 0) * 100) / 100;
+
+      const approvedStatuses = new Set([
+        'approved',
+        'pickup_scheduled',
+        'ngo_preparing',
+        'en_route',
+        'arrived',
+        'handover_in_progress',
+        'collected',
+        'partially_collected',
+        'completed',
+      ]);
+      const approvedRequests = allRequests.filter((r) => approvedStatuses.has(r.status));
+      const totalApprovedQuantity =
+        Math.round(approvedRequests.reduce((s, r) => s + (r.approvedQuantity ?? 0), 0) * 100) / 100;
+
+      const completedRequests = allRequests.filter((r) =>
+        ['collected', 'partially_collected', 'completed'].includes(r.status)
+      );
       const totalCollectedQuantity =
         Math.round(completedRequests.reduce((s, r) => s + (r.collectedQuantity ?? 0), 0) * 100) / 100;
+      const partialCollectionsCount = completedRequests.filter((r) => r.status === 'partially_collected').length;
+      const fullCollectionsCount = completedRequests.length - partialCollectionsCount;
+
+      const completedRequestIds = completedRequests.map((r) => r._id);
+      const distributions =
+        completedRequestIds.length > 0
+          ? await CommunityDistributionModel.find({ requestId: { $in: completedRequestIds } }).lean().exec()
+          : [];
+      const totalDistributedQuantity =
+        Math.round(distributions.reduce((s, d) => s + (d.quantityDistributed || 0), 0) * 100) / 100;
+
+      const collectionCompletionRatePct =
+        totalApprovedQuantity > 0
+          ? Math.round((totalCollectedQuantity / totalApprovedQuantity) * 1000) / 10
+          : null;
+
       const participatingNgoIds = new Set(completedRequests.map((r) => r.ngoOrgId.toString()));
 
       res.json({
@@ -806,9 +841,16 @@ communityRouter.get(
         data: {
           totalListingsCount: listings.length,
           completedHandoversCount: completedRequests.length,
+          fullCollectionsCount,
+          partialCollectionsCount,
           participatingNgosCount: participatingNgoIds.size,
+          totalPublishedQuantity,
+          totalRequestedQuantity,
+          totalApprovedQuantity,
           totalCollectedQuantity,
-          note: 'All metrics reflect recorded handovers only. No environmental or beneficiary estimates are fabricated.',
+          totalDistributedQuantity,
+          collectionCompletionRatePct,
+          note: 'Published, approved, collected, and distributed quantities are tracked separately. Only confirmed handovers count as collected, and only distribution records count as distributed.',
         },
       });
     } catch (error) {
@@ -1252,6 +1294,15 @@ communityRouter.post(
         throw new BadRequestError('Distribution can only be logged for collected food');
       }
 
+      const maxDistributable = requestDoc.collectedQuantity ?? requestDoc.approvedQuantity ?? 0;
+      const existingDists = await CommunityDistributionModel.find({ ngoOrgId, requestId: requestDoc._id }).lean().exec();
+      const alreadyDistributed = existingDists.reduce((s, d) => s + (d.quantityDistributed || 0), 0);
+      if (Math.round((alreadyDistributed + body.quantityDistributed) * 1000) / 1000 > maxDistributable) {
+        throw new BadRequestError(
+          `Distribution exceeds collected quantity (${alreadyDistributed} already logged of ${maxDistributable} ${requestDoc.unit} collected)`
+        );
+      }
+
       const record = await CommunityDistributionModel.create({
         ngoOrgId,
         requestId: requestDoc._id,
@@ -1656,6 +1707,19 @@ communityRouter.patch(
         message: body.verificationNotes || `Your organization status is now ${body.verificationStatus}.`,
         relatedType: 'Organization',
         relatedId: ngo._id.toString(),
+      });
+
+      await logAuditEvent({
+        organizationId: req.organization!._id,
+        actorId: userId,
+        action: 'NGO_VERIFICATION_UPDATED',
+        entityType: 'Organization',
+        entityId: ngo._id.toString(),
+        metadata: {
+          ngoName: ngo.name,
+          verificationStatus: body.verificationStatus,
+          verificationNotes: body.verificationNotes,
+        },
       });
 
       res.json({

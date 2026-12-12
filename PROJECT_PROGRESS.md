@@ -96,4 +96,12 @@
 - **Day Close ([dayClose.routes.ts](file:///e:/FreshLoop/backend/src/modules/day-closes/dayClose.routes.ts), [DayClosePage.tsx](file:///e:/FreshLoop/frontend/src/pages/DayClosePage.tsx)):** Added backend duplicate-submission guard on already-`submitted` dates (`409 Conflict`), live operational snapshot, and a 4-step guided close (`Sales & Activity -> Leftovers & Waste -> Exceptions & Notes -> Review & Submit`) with explicit `"Nothing to report"` / `"Not recorded"` choices.
 - **Community Connect Surplus Publishing ([CommunityConnectPage.tsx](file:///e:/FreshLoop/frontend/src/pages/CommunityConnectPage.tsx)):** Upgraded the Publish Surplus Food modal to a 3-step guided flow (`Food & Quantity -> Timing & Pickup -> Safety Review & Publish`).
 - **Verification (2026-12-12):** Backend **80/80** (15 files, +1 test + Day Close duplicate guard in `operations_phase2.test.ts`), Frontend **21/21** (4 files, +4 tests in `workflows.test.tsx`), `backend` & `frontend` production builds clean (exit code `0`).
-- **Next:** Awaiting user approval to begin **Phase 5 — Community Connect & NGO Portal**.
+
+## 2026-12-12 — Phase 5: Community Connect & NGO Portal Transformation Completed
+- **Impact Reporting & Over-Distribution Guards ([community.routes.ts](file:///e:/FreshLoop/backend/src/modules/community/community.routes.ts)):**
+  - Extended `GET /api/v1/community/restaurant/impact` to separate `totalPublishedQuantity`, `totalRequestedQuantity`, `totalApprovedQuantity`, `totalCollectedQuantity`, `totalDistributedQuantity`, `fullCollectionsCount`, `partialCollectionsCount`, and `collectionCompletionRatePct`.
+  - Added over-distribution validation in `POST /api/v1/community/ngo/distributions` so total logged distribution per request cannot exceed `collectedQuantity`.
+  - Added `NGO_VERIFICATION_UPDATED` audit logging in `PATCH /api/v1/community/admin/ngos/:ngoOrgId/verify`.
+- **Restaurant & NGO Portal UX ([CommunityConnectPage.tsx](file:///e:/FreshLoop/frontend/src/pages/CommunityConnectPage.tsx), [NgoAvailablePage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoAvailablePage.tsx), [NgoNotificationsPage.tsx](file:///e:/FreshLoop/frontend/src/pages/ngo/NgoNotificationsPage.tsx)):** Updated Restaurant Impact tab with published/approved/collected/distributed metrics, upgraded NGO Food Nearby with minimum-quantity filter and `WorkflowStepper` in the Request Food modal, and added clickable navigation targets on NGO notifications.
+- **Verification (2026-12-12):** Backend **81/81** (15 files, +1 test in `community_connect.test.ts`), Frontend **24/24** (5 files, +3 tests in `community.test.tsx`), `backend` & `frontend` production builds clean (exit code `0`).
+- **Next:** Awaiting user approval to begin **Phase 6 — Linked Demo Experience**.

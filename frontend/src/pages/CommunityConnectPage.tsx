@@ -641,10 +641,26 @@ export default function CommunityConnectPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <StatCard label="Surplus Published (Units)" value={impact?.totalPublishedQuantity ?? 0} tone="sky" />
+            <StatCard label="Approved / Reserved" value={impact?.totalApprovedQuantity ?? 0} tone="amber" />
+            <StatCard label="Confirmed Collected" value={impact?.totalCollectedQuantity ?? 0} tone="forest" />
+            <StatCard label="Confirmed Distributed" value={impact?.totalDistributedQuantity ?? 0} tone="forest" />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Completed Handovers" value={impact?.completedHandoversCount ?? 0} tone="forest" />
+            <StatCard
+              label="Completed Handovers"
+              value={impact?.completedHandoversCount ?? 0}
+              subtext={`${impact?.fullCollectionsCount ?? 0} full • ${impact?.partialCollectionsCount ?? 0} partial`}
+              tone="forest"
+            />
             <StatCard label="Participating NGOs" value={impact?.participatingNgosCount ?? 0} tone="sky" />
-            <StatCard label="Total Collected Units" value={impact?.totalCollectedQuantity ?? 0} tone="forest" />
+            <StatCard
+              label="Collection Completion Rate"
+              value={impact?.collectionCompletionRatePct !== null && impact?.collectionCompletionRatePct !== undefined ? `${impact.collectionCompletionRatePct}%` : '—'}
+              subtext="Collected / Approved"
+              tone="forest"
+            />
           </div>
           {impact?.note && <Alert variant="info">{impact.note}</Alert>}
 
