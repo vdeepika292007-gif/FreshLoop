@@ -7,6 +7,7 @@ import { getAuthOrgId, getAuthUserId } from '../../utils/orgScope.js';
 import { computeLeakRadar, computePriceSpikes } from './leakRadarService.js';
 import { getTodaysMoves, updateMoveStatus } from './movesService.js';
 import { computePrepPlan } from './prepPlannerService.js';
+import { computeSmartOpsIntelligence } from './smartOpsService.js';
 import { RECOMMENDATION_STATUSES } from './Recommendation.model.js';
 
 export const intelligenceRouter = Router();
@@ -67,6 +68,17 @@ intelligenceRouter.get('/prep-planner', requirePermission('prep:view'), async (r
     const expectedCoversOverride = req.query.expectedCovers ? Number(req.query.expectedCovers) : undefined;
 
     const data = await computePrepPlan(orgId, { targetDate, festivalMultiplier, expectedCoversOverride });
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+intelligenceRouter.get('/smart-ops', requirePermission('intelligence:view'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = getAuthOrgId(req);
+    const branchId = typeof req.query.branchId === 'string' ? req.query.branchId : undefined;
+    const data = await computeSmartOpsIntelligence(orgId, branchId);
     res.json({ success: true, data });
   } catch (error) {
     next(error);

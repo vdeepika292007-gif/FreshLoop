@@ -407,24 +407,27 @@ export default function DashboardPage() {
               <div className="space-y-2.5">
                 {moves.slice(0, 3).map((move: any) => {
                   const id = move.id || move._id;
+                  const title = move.actionTitle || move.title;
+                  const whyItMatters = move.evidence?.[0]?.label || move.evidenceSummary;
+                  const targetLink = move.link || move.actionLink || '/app/intelligence';
                   return (
                     <div
                       key={id}
                       className="p-3.5 rounded-xl border border-emerald-100 bg-[#ECFCCB]/35 space-y-1.5"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-charcoal-900">{move.title}</span>
+                        <span className="text-xs font-bold text-charcoal-900">{title}</span>
                         <Badge variant={move.priority === 'high' ? 'danger' : 'info'}>
                           {String(move.priority || 'medium').toUpperCase()}
                         </Badge>
                       </div>
                       <p className="text-[11px] text-gray-700">{move.reason}</p>
-                      {move.evidenceSummary && (
-                        <p className="text-[11px] text-gray-500">Why it matters: {move.evidenceSummary}</p>
+                      {whyItMatters && (
+                        <p className="text-[11px] text-gray-500">Evidence: {whyItMatters}</p>
                       )}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <Link
-                          to={move.actionLink || '/app/intelligence'}
+                          to={targetLink}
                           className="text-xs font-semibold text-forest-700 hover:underline inline-flex items-center gap-1"
                         >
                           Take Action <ArrowRight className="w-3 h-3" />

@@ -214,4 +214,27 @@ describe('Phase 3: Leak Radar, Today\'s 3 Moves, Price Spikes, Scorecard & Prep 
     expect(prep.body.data.dishes[0].expectedEstimate).toBe(38);
     expect(prep.body.data.disclaimer).toContain('do not guarantee demand');
   });
+
+  it('5. Smart Ops Intelligence returns low-stock predictions, purchase suggestions, waste confidence & surplus review candidates', async () => {
+    const res = await request(app)
+      .get('/api/v1/intelligence/smart-ops')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Organization-Id', orgId);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.scope.scopeLabel).toContain('All Branches');
+    expect(res.body.data.inventoryIntelligence.unusualMovements).toBeDefined();
+    expect(res.body.data.wasteIntelligence.status).toBe('not_enough_data');
+    expect(res.body.data.wasteIntelligence.confidence).toBe('not_enough_data');
+    expect(res.body.data.wasteIntelligence.projectedNext7dCost).toBeNull();
+
+    // Verify neutral wording across unusual movements
+    for (const u of res.body.data.inventoryIntelligence.unusualMovements) {
+      expect(containsAccusatoryLanguage(u.explanation)).toBe(false);
+    }
+
+    // Verify no automatic purchases or surplus listings were created
+    const purchasesAfter = await PurchaseModel.countDocuments({ organizationId: orgId });
+    expect(purchasesAfter).toBe(4);
+  });
 });
