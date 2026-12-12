@@ -3,6 +3,7 @@ import { Outlet, Navigate } from 'react-router-dom';
 import { Info, RotateCcw } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
+import { Breadcrumb } from '../ui/Breadcrumb';
 import { useAuth } from '../../features/auth/AuthContext';
 import { api } from '../../lib/api';
 
@@ -93,6 +94,7 @@ export const AppLayout: React.FC = () => {
         )}
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          <Breadcrumb />
           <Outlet />
         </main>
       </div>

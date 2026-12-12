@@ -3,6 +3,7 @@ import { Outlet, Navigate } from 'react-router-dom';
 import { Info, AlertTriangle } from 'lucide-react';
 import { NgoSidebar } from './NgoSidebar';
 import { Navbar } from './Navbar';
+import { Breadcrumb } from '../ui/Breadcrumb';
 import { useAuth } from '../../features/auth/AuthContext';
 
 export const NgoLayout: React.FC = () => {
@@ -58,6 +59,7 @@ export const NgoLayout: React.FC = () => {
         )}
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          <Breadcrumb isNgo />
           <Outlet />
         </main>
       </div>

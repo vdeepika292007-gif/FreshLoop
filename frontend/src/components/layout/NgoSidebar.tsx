@@ -1,18 +1,8 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  Utensils,
-  Bell,
-  ClipboardList,
-  Truck,
-  History,
-  Share2,
-  Building2,
-  HeartHandshake,
-  ShieldCheck,
-} from 'lucide-react';
+import { HeartHandshake, ShieldCheck } from 'lucide-react';
 import { clsx } from 'clsx';
+import { NGO_NAV_ITEMS } from '../../lib/navigation';
+import { NavItem } from './NavItem';
 
 interface NgoSidebarProps {
   isOpen: boolean;
@@ -20,21 +10,11 @@ interface NgoSidebarProps {
 }
 
 export const NgoSidebar: React.FC<NgoSidebarProps> = ({ isOpen, onClose }) => {
-  const navItems = [
-    { label: 'Overview', to: '/ngo/dashboard', icon: LayoutDashboard },
-    { label: 'Available Food Near You', to: '/ngo/available', icon: Utensils },
-    { label: 'Notifications', to: '/ngo/notifications', icon: Bell },
-    { label: 'My Requests', to: '/ngo/requests', icon: ClipboardList },
-    { label: 'Scheduled Pickups', to: '/ngo/pickups', icon: Truck },
-    { label: 'Collection History', to: '/ngo/history', icon: History },
-    { label: 'Distribution Records', to: '/ngo/distributions', icon: Share2 },
-    { label: 'Organisation Profile', to: '/ngo/profile', icon: Building2 },
-  ];
-
   return (
     <>
       {isOpen && <div className="fixed inset-0 bg-black/40 z-40 lg:hidden" onClick={onClose} />}
       <aside
+        aria-label="NGO Portal Navigation"
         className={clsx(
           'fixed top-0 bottom-0 left-0 z-50 w-64 bg-white text-charcoal-800 flex flex-col transition-transform duration-200 ease-in-out border-r border-gray-200/80 lg:translate-x-0 lg:static',
           isOpen ? 'translate-x-0' : '-translate-x-full'
@@ -53,27 +33,9 @@ export const NgoSidebar: React.FC<NgoSidebarProps> = ({ isOpen, onClose }) => {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  clsx(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-[#D9F99D] text-[#14532D] font-semibold'
-                      : 'text-gray-600 hover:bg-gray-100/80 hover:text-charcoal-900'
-                  )
-                }
-              >
-                <Icon className="w-4 h-4 flex-shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+          {NGO_NAV_ITEMS.map((item) => (
+            <NavItem key={item.id} item={item} onSelect={onClose} />
+          ))}
         </nav>
 
         <div className="p-3.5 mx-3 mb-4 rounded-2xl bg-[#FAF6EA] border border-amber-200/70 text-xs text-charcoal-800">
