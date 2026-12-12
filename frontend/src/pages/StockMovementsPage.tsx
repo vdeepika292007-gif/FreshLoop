@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeftRight, Search, Filter, Download, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeftRight, Download, ArrowUpRight, ArrowDownLeft, PackagePlus, UtensilsCrossed, Trash2, SlidersHorizontal, Info } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -74,11 +75,68 @@ export default function StockMovementsPage() {
         </Button>
       </div>
 
+      {/* Plain-English Explanation & Movement Types */}
+      <Card className="p-4 bg-forest-50/40 border-forest-200 space-y-3">
+        <div className="flex items-start gap-2.5 text-xs text-charcoal-800">
+          <Info className="w-4 h-4 text-forest-700 flex-shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-medium text-charcoal-900">
+              Stock Movements is the history of every change made to your inventory. It shows when stock is received, used, wasted, adjusted or transferred.
+            </p>
+            <p className="text-charcoal-600">
+              <strong>Stock Movements</strong> is your historical record of quantity changes.{' '}
+              <Link to="/app/alerts" className="text-forest-700 font-semibold underline hover:text-forest-800">
+                Stock Alerts
+              </Link>{' '}
+              shows warnings about low stock, recorded dates, and other operational issues.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs">
+          <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex items-start gap-2" title="New stock arrives">
+            <PackagePlus className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-charcoal-900 block">Receive</span>
+              <span className="text-charcoal-500">New stock arrives.</span>
+            </div>
+          </div>
+          <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex items-start gap-2" title="Stock is consumed">
+            <UtensilsCrossed className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-charcoal-900 block">Use</span>
+              <span className="text-charcoal-500">Stock is consumed.</span>
+            </div>
+          </div>
+          <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex items-start gap-2" title="Stock is discarded or recorded as wasted">
+            <Trash2 className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-charcoal-900 block">Waste</span>
+              <span className="text-charcoal-500">Stock is discarded or recorded as wasted.</span>
+            </div>
+          </div>
+          <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex items-start gap-2" title="Stock quantity is corrected after verification">
+            <SlidersHorizontal className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-charcoal-900 block">Adjust</span>
+              <span className="text-charcoal-500">Stock quantity is corrected after verification.</span>
+            </div>
+          </div>
+          <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex items-start gap-2" title="Stock moves between branches">
+            <ArrowLeftRight className="w-4 h-4 text-purple-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-charcoal-900 block">Transfer</span>
+              <span className="text-charcoal-500">Stock moves between branches.</span>
+            </div>
+          </div>
+        </div>
+      </Card>
+
       {/* Filter Bar */}
       <Card className="p-4">
-        <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-2 overflow-x-auto">
           <span className="text-xs font-semibold text-charcoal-600 mr-1">Movement Type:</span>
-          {['all', 'receive', 'use', 'adjust', 'waste'].map((t) => (
+          {['all', 'receive', 'use', 'waste', 'adjust', 'transfer'].map((t) => (
             <button
               key={t}
               onClick={() => {

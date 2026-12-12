@@ -18,6 +18,16 @@ interface CollectionMapProps {
     coordinates?: { lat: number; lng: number };
   } | null;
   locationFreshness?: 'fresh' | 'stale' | 'expired' | 'inactive';
+  routeInfo?: {
+    provider?: string;
+    available?: boolean;
+    distanceKm?: number | null;
+    estimatedMinutes?: number | null;
+    isApproximate?: boolean;
+    trafficAware?: boolean;
+    polyline?: Array<[number, number]>;
+    unavailableReason?: string;
+  } | null;
   tracking?: {
     isLocationSharingActive?: boolean;
     locationPermissionState?: string;
@@ -41,6 +51,7 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
   ngoName,
   ngoDestination,
   locationFreshness,
+  routeInfo,
   tracking,
   currentStatus,
   timeZone = 'Asia/Kolkata',
@@ -78,6 +89,36 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
     ngoSvg = project(ngoCoords.lat, ngoCoords.lng);
   }
 
+  const isApproaching =
+    tracking?.isLocationSharingActive &&
+    ((typeof tracking.distanceToRestaurantKm === 'number' && tracking.distanceToRestaurantKm <= 1.5) ||
+      currentStatus === 'en_route' ||
+      currentStatus === 'arrived');
+
+  const sharingStatusBadge = () => {
+    if (tracking?.isLocationSharingActive) {
+      if (locationFreshness === 'stale') {
+        return <Badge variant="warning">Location Stale (Stale &gt; 10m)</Badge>;
+      }
+      return (
+        <Badge variant="success" className="flex items-center gap-1">
+          <Radio className="w-3 h-3 animate-pulse" />
+          Live Location Shared • Sharing Active
+        </Badge>
+      );
+    }
+    if (tracking?.locationPermissionState === 'denied') {
+      return <Badge variant="danger">Location Permission Required</Badge>;
+    }
+    if (tracking?.locationPermissionState === 'unavailable') {
+      return <Badge variant="warning">Location Unavailable</Badge>;
+    }
+    if (tracking?.stoppedAt) {
+      return <Badge variant="neutral">Sharing Stopped</Badge>;
+    }
+    return <Badge variant="neutral">Status: {currentStatus.replace(/_/g, ' ').toUpperCase()}</Badge>;
+  };
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
       <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
@@ -85,18 +126,14 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
           <MapPin className="w-4 h-4 text-forest-700" />
           <span>Pickup Location &amp; Live Collection Map</span>
         </div>
-        {tracking?.isLocationSharingActive ? (
-          <div className="flex items-center gap-2">
-            <Badge variant={locationFreshness === 'stale' ? 'warning' : 'success'} className="flex items-center gap-1">
-              <Radio className="w-3 h-3 animate-pulse" />
-              {locationFreshness === 'stale' ? 'Shared Location (Stale > 10m)' : 'Live Location Shared'}
+        <div className="flex flex-wrap items-center gap-2">
+          {isApproaching && (
+            <Badge variant="info">
+              {currentStatus === 'arrived' ? 'NGO Arrived at Pickup' : 'NGO Approaching Restaurant'}
             </Badge>
-          </div>
-        ) : (
-          <Badge variant="neutral">
-            Status: {currentStatus.replace(/_/g, ' ').toUpperCase()}
-          </Badge>
-        )}
+          )}
+          {sharingStatusBadge()}
+        </div>
       </div>
 
       <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
@@ -172,10 +209,21 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
                   {tracking.latestLocation.lat.toFixed(5)}, {tracking.latestLocation.lng.toFixed(5)}
                   {typeof tracking.distanceToRestaurantKm === 'number' && (
                     <span className="ml-2 font-bold text-emerald-700">
-                      (~{tracking.distanceToRestaurantKm} km straight-line)
+                      ({routeInfo?.available && routeInfo.distanceKm != null
+                        ? `${routeInfo.distanceKm} km road distance`
+                        : `~${tracking.distanceToRestaurantKm} km straight-line`})
                     </span>
                   )}
                 </p>
+                {routeInfo?.available && routeInfo.estimatedMinutes != null ? (
+                  <p className="text-[11px] font-semibold text-emerald-800">
+                    Estimated Arrival: ~{routeInfo.estimatedMinutes} min (approximate; live traffic not included)
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                    Route/ETA unavailable — {routeInfo?.unavailableReason || 'showing confirmed straight-line distance only.'}
+                  </p>
+                )}
                 <p className="text-[11px] text-gray-600">
                   Last updated: {formatDateTime(tracking.latestLocation.updatedAt, timeZone)}
                   {typeof tracking.latestLocation.accuracyMeters === 'number' &&

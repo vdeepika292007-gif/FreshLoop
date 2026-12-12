@@ -7,6 +7,7 @@ import { Input } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 import { Alert } from '../components/ui/Alert';
 import { CollectionMap } from '../components/community/CollectionMap';
+import { CollectionTimeline } from '../components/community/CollectionTimeline';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
@@ -72,9 +73,11 @@ export default function CollectionTrackingPage() {
 
   useEffect(() => {
     loadCollection();
-    const interval = setInterval(loadCollection, 15000);
+    const interval = setInterval(loadCollection, 10000);
+    window.addEventListener('freshloop:data-updated', loadCollection);
     return () => {
       clearInterval(interval);
+      window.removeEventListener('freshloop:data-updated', loadCollection);
       if (watchIdRef.current !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
       }
@@ -186,6 +189,28 @@ export default function CollectionTrackingPage() {
   if (!collection) return <Alert variant="danger">{error || 'Collection not found'}</Alert>;
 
   const activeIdx = STAGE_INDEX[collection.status] ?? 2;
+  const stageTimestamps: Record<number, string | undefined> = {
+    0: collection.listing?.publishedAt || collection.createdAt,
+    1: collection.listing?.publishedAt || collection.createdAt,
+  };
+  for (const ev of collection.auditTrail || []) {
+    const idx = STAGE_INDEX[ev.status];
+    if (typeof idx === 'number' && !stageTimestamps[idx]) {
+      stageTimestamps[idx] = ev.at;
+    }
+  }
+
+  const approvedQty = Number(collection.approvedQuantity || collection.requestedQuantity || 0);
+  const actualCollected = Number(collection.collectedQuantity || 0);
+  const remainingUncollected = Math.max(0, Number((approvedQty - actualCollected).toFixed(2)));
+  const handoverStatusLabel =
+    collection.restaurantHandoverConfirmed && collection.ngoReceiptConfirmed
+      ? 'Both Restaurant & NGO Confirmed'
+      : collection.restaurantHandoverConfirmed
+      ? 'Restaurant Confirmed (Awaiting NGO)'
+      : collection.ngoReceiptConfirmed
+      ? 'NGO Confirmed (Awaiting Restaurant)'
+      : 'Awaiting Handover Confirmation';
 
   return (
     <div className="space-y-6">
@@ -214,27 +239,39 @@ export default function CollectionTrackingPage() {
       {success && <Alert variant="success">{success}</Alert>}
       {geoMessage && <Alert variant="info">{geoMessage}</Alert>}
 
-      {/* 11-Stage Collection Journey */}
+      {/* 11-Stage Connected Collection Journey */}
       <Card>
-        <CardHeader><CardTitle>Collection Journey</CardTitle></CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
-            {JOURNEY_STAGES.map((st, idx) => {
-              const done = idx <= activeIdx;
-              return (
-                <div
-                  key={st.key}
-                  className={`p-2.5 rounded-lg border ${
-                    done
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
-                      : 'bg-gray-50 border-gray-200 text-gray-400'
-                  }`}
-                >
-                  <span className="block text-[10px] opacity-75">Step {idx + 1}</span>
-                  <span>{st.label}</span>
-                </div>
-              );
-            })}
+        <CardHeader><CardTitle>Live Collection Journey</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <CollectionTimeline
+            currentStageIndex={activeIdx}
+            stageTimestamps={stageTimestamps}
+            statusLabel={collection.status.replace(/_/g, ' ').toUpperCase()}
+            timeZone={tz}
+          />
+
+          {/* Handover & Partial Collection Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 border-t border-gray-100 text-xs">
+            <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
+              <span className="text-[10px] uppercase text-gray-500 font-semibold block">Requested</span>
+              <span className="font-bold text-charcoal-900">{collection.requestedQuantity} {collection.unit}</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-forest-50/70 border border-forest-200">
+              <span className="text-[10px] uppercase text-forest-800 font-semibold block">Approved</span>
+              <span className="font-bold text-forest-900">{approvedQty} {collection.unit}</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
+              <span className="text-[10px] uppercase text-emerald-800 font-semibold block">Collected</span>
+              <span className="font-bold text-emerald-900">{actualCollected} {collection.unit}</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200">
+              <span className="text-[10px] uppercase text-amber-800 font-semibold block">Remaining</span>
+              <span className="font-bold text-amber-900">{remainingUncollected} {collection.unit}</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-white border border-gray-200 col-span-2 sm:col-span-1">
+              <span className="text-[10px] uppercase text-gray-500 font-semibold block">Handover Status</span>
+              <span className="font-semibold text-charcoal-900">{handoverStatusLabel}</span>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -246,6 +283,7 @@ export default function CollectionTrackingPage() {
         ngoName={collection.ngoName}
         ngoDestination={collection.ngoDestination}
         locationFreshness={collection.locationFreshness}
+        routeInfo={collection.routeInfo}
         tracking={collection.tracking}
         currentStatus={collection.status}
         timeZone={tz}
@@ -256,14 +294,22 @@ export default function CollectionTrackingPage() {
         <Card className="border-emerald-200">
           <CardHeader><CardTitle>NGO Pickup &amp; Location Controls</CardTitle></CardHeader>
           <CardContent className="space-y-4">
+            <p className="text-xs text-gray-600">
+              Location permission is used only while you actively share pickup progress so the restaurant knows when you are approaching. Sharing stops automatically on completion or cancellation.
+            </p>
+            {collection.pickupInstructions && (
+              <div className="p-2.5 rounded-lg bg-forest-50 border border-forest-200 text-xs text-forest-900">
+                <strong>Pickup Instructions:</strong> {collection.pickupInstructions}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {!collection.tracking?.isLocationSharingActive && !sharingLocally ? (
                 <Button size="sm" onClick={startLocationSharing}>
-                  <Radio className="w-4 h-4 mr-1.5" /> Share Live Location (Explicit Permission)
+                  <Radio className="w-4 h-4 mr-1.5" /> Start Location Sharing
                 </Button>
               ) : (
                 <Button size="sm" variant="danger" onClick={stopLocationSharing}>
-                  <Square className="w-3.5 h-3.5 mr-1.5" /> Stop Sharing Location
+                  <Square className="w-3.5 h-3.5 mr-1.5" /> Stop Location Sharing
                 </Button>
               )}
             </div>
@@ -296,9 +342,11 @@ export default function CollectionTrackingPage() {
             <CardContent>
               <form onSubmit={handleConfirm} className="flex flex-col sm:flex-row gap-3 items-end">
                 <Input
-                  label={`Actual Collected Quantity (${collection.unit})`}
+                  label={`Actual Collected Quantity (${collection.unit}, max ${approvedQty})`}
                   type="number"
                   step="any"
+                  min="0.01"
+                  max={approvedQty || undefined}
                   required
                   value={collectedQty}
                   onChange={(e) => setCollectedQty(e.target.value)}

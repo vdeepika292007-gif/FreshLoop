@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Clock, Utensils } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MapPin, Clock, Utensils, Eye } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -31,6 +32,7 @@ export default function NgoAvailablePage() {
   const [preferredPickupTime, setPreferredPickupTime] = useState(new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 16));
   const [ngoNotes, setNgoNotes] = useState('');
   const [confirmStep, setConfirmStep] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -52,8 +54,9 @@ export default function NgoAvailablePage() {
   }, [search, category]);
 
   const handleSubmitRequest = async () => {
-    if (!selected) return;
+    if (!selected || submitting) return;
     setError(null);
+    setSubmitting(true);
     try {
       await api.post('/v1/community/ngo/requests', {
         listingId: selected.id,
@@ -68,7 +71,11 @@ export default function NgoAvailablePage() {
       await loadData();
     } catch (err: any) {
       setError(err.message || 'Failed to submit request');
+      setSelected(null);
       setConfirmStep(false);
+      await loadData();
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -134,18 +141,39 @@ export default function NgoAvailablePage() {
                 <div className="p-2.5 rounded bg-gray-50 border border-gray-200 text-gray-700">
                   <strong>Storage:</strong> {l.storageInfo}
                 </div>
-                <Button
-                  size="sm"
-                  className="w-full"
-                  disabled={activeOrg?.verificationStatus !== 'verified'}
-                  onClick={() => {
-                    setSelected(l);
-                    setRequestedQuantity(String(l.quantityRemaining));
-                    setConfirmStep(false);
-                  }}
-                >
-                  {activeOrg?.verificationStatus === 'verified' ? 'Accept / Request This Food' : 'Verification Required to Request'}
-                </Button>
+                {l.activeRequest ? (
+                  <div className="space-y-2 pt-1">
+                    <div className="p-2.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-900 flex items-center justify-between gap-2">
+                      <span>
+                        Active Request:{' '}
+                        <strong className="capitalize">
+                          {l.activeRequest.status.replace(/_/g, ' ')}
+                        </strong>{' '}
+                        &bull; {l.activeRequest.approvedQuantity ?? l.activeRequest.requestedQuantity} {l.unit}
+                      </span>
+                    </div>
+                    <Link
+                      to={`/ngo/collections/${l.activeRequest.id}`}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-forest-700 text-white hover:bg-forest-800 transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      View Request
+                    </Link>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={activeOrg?.verificationStatus !== 'verified'}
+                    onClick={() => {
+                      setSelected(l);
+                      setRequestedQuantity(String(l.quantityRemaining));
+                      setConfirmStep(false);
+                    }}
+                  >
+                    {activeOrg?.verificationStatus === 'verified' ? 'Accept / Request This Food' : 'Verification Required to Request'}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -213,8 +241,8 @@ export default function NgoAvailablePage() {
                 <Button type="button" variant="ghost" onClick={() => setConfirmStep(false)}>
                   Back
                 </Button>
-                <Button type="button" onClick={handleSubmitRequest}>
-                  Submit Request
+                <Button type="button" disabled={submitting} onClick={handleSubmitRequest}>
+                  {submitting ? 'Submitting...' : 'Submit Request'}
                 </Button>
               </div>
             </div>

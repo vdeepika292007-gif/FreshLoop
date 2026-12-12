@@ -7,7 +7,11 @@ import { WasteEventModel } from '../waste-events/WasteEvent.model.js';
 import { IngredientModel } from '../ingredients/Ingredient.model.js';
 import { BranchModel } from '../branches/Branch.model.js';
 import { SUPPORTED_POS_PROVIDERS } from '../../services/posAdapter.js';
-import { requireAuth, requireOrgMember } from '../../middleware/auth.js';
+import { requireAuth, requireOrgMember, requireRole, requirePermission } from '../../middleware/auth.js';
+import { BadRequestError, NotFoundError } from '../../middleware/errorHandler.js';
+import { EXPENSE_CATEGORIES, OperatingExpenseModel } from './OperatingExpense.model.js';
+import { generateMonthlyBusinessReport } from './monthlyReportService.js';
+import { buildPdfBuffer, PdfLine } from './pdfBuilder.js';
 
 export const reportsRouter = Router();
 
@@ -328,3 +332,185 @@ reportsRouter.get('/pos-providers', (_req: Request, res: Response) => {
     data: SUPPORTED_POS_PROVIDERS,
   });
 });
+
+// 4. Monthly Business Performance & Financial Intelligence
+const monthlyQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  branchId: z.string().optional(),
+});
+
+async function resolveBranchName(orgId: mongoose.Types.ObjectId, branchId?: string): Promise<string | undefined> {
+  if (!branchId) return undefined;
+  if (!mongoose.Types.ObjectId.isValid(branchId)) {
+    throw new BadRequestError('Invalid branchId');
+  }
+  const branch = await BranchModel.findOne({ _id: branchId, organizationId: orgId }).select('name').lean().exec();
+  if (!branch) {
+    throw new NotFoundError('Branch not found in this organization');
+  }
+  return branch.name;
+}
+
+reportsRouter.get(
+  '/monthly',
+  requirePermission('reports:view'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const q = monthlyQuerySchema.parse(req.query);
+      const orgId = req.organization!._id;
+      const branchName = await resolveBranchName(orgId, q.branchId);
+      const report = await generateMonthlyBusinessReport(orgId, q.month, q.branchId);
+      res.json({
+        success: true,
+        data: {
+          ...report,
+          organizationName: req.organization!.name,
+          branchName: branchName || 'All Branches',
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+const createExpenseSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  branchId: z.string().optional(),
+  category: z.enum(EXPENSE_CATEGORIES),
+  description: z.string().trim().min(2).max(200),
+  amount: z.number().min(0),
+});
+
+reportsRouter.post(
+  '/monthly/expenses',
+  requirePermission('reports:view'),
+  requireRole(['owner', 'admin', 'manager']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = createExpenseSchema.parse(req.body);
+      const orgId = req.organization!._id;
+      if (body.branchId) {
+        await resolveBranchName(orgId, body.branchId);
+      }
+      const created = await OperatingExpenseModel.create({
+        organizationId: orgId,
+        branchId: body.branchId && mongoose.Types.ObjectId.isValid(body.branchId) ? body.branchId : null,
+        month: body.month,
+        category: body.category,
+        description: body.description,
+        amount: body.amount,
+        recordedBy: req.user!._id,
+      });
+      res.status(201).json({
+        success: true,
+        data: {
+          id: created._id.toString(),
+          month: created.month,
+          category: created.category,
+          description: created.description,
+          amount: created.amount,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+reportsRouter.delete(
+  '/monthly/expenses/:id',
+  requirePermission('reports:view'),
+  requireRole(['owner', 'admin', 'manager']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const orgId = req.organization!._id;
+      if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        throw new BadRequestError('Invalid expense ID');
+      }
+      const deleted = await OperatingExpenseModel.findOneAndDelete({
+        _id: req.params.id,
+        organizationId: orgId,
+      }).exec();
+      if (!deleted) {
+        throw new NotFoundError('Operating expense entry not found');
+      }
+      res.json({ success: true, message: 'Operating expense deleted' });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+reportsRouter.get(
+  '/monthly/pdf',
+  requirePermission('reports:export'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const q = monthlyQuerySchema.parse(req.query);
+      const orgId = req.organization!._id;
+      const branchName = (await resolveBranchName(orgId, q.branchId)) || 'All Branches';
+      const report = await generateMonthlyBusinessReport(orgId, q.month, q.branchId);
+      const inr = (n: number | null) =>
+        n === null ? 'Unavailable' : `INR ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+      const fmtPct = (p: number | null) => (p === null ? 'No prior baseline' : `${p > 0 ? '+' : ''}${p}% vs ${report.previousMonth}`);
+
+      const generatedAtIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+
+      const lines: PdfLine[] = [
+        { text: 'FreshLoop - Monthly Business Performance & Financial Intelligence', size: 15, bold: true, spacingAfter: 4 },
+        { text: `Organisation: ${req.organization!.name} | Branch: ${branchName}`, size: 10, bold: true },
+        { text: `Reporting Month: ${report.month} (${report.current.startDateStr} to ${report.current.endDateStr}) | Generated: ${generatedAtIst} IST`, size: 9, spacingAfter: 8 },
+
+        { text: '1. Executive & Financial Overview', size: 12, bold: true, spacingAfter: 3 },
+        { text: `Total Recorded Revenue: ${inr(report.current.revenue.totalRecordedRevenue)} (${fmtPct(report.comparison.revenueChangePct)})` },
+        { text: `  - Itemized Sales Records: ${inr(report.current.revenue.salesRecordsRevenue)} | Day Close Fallback: ${inr(report.current.revenue.dayCloseFallbackRevenue)}` },
+        { text: `Food Purchasing Spend (Confirmed): ${inr(report.current.purchasing.totalPurchasingSpend)} (${report.current.purchasing.purchaseCount} invoices, ${fmtPct(report.comparison.purchasingChangePct)})` },
+        { text: `Logged Operating Expenses: ${inr(report.current.operatingExpenses.totalOperatingExpenses)} (${report.current.operatingExpenses.entryCount} entries)` },
+        { text: `Total Recorded Expenses: ${inr(report.current.expensesSummary.totalRecordedExpenses)} (${fmtPct(report.comparison.expensesChangePct)})` },
+        { text: `${report.accountingNotes.operatingResultLabel}: ${inr(report.current.expensesSummary.estimatedOperatingResult)}`, bold: true, spacingAfter: 6 },
+
+        { text: '2. Purchasing & Supplier Spending', size: 12, bold: true, spacingAfter: 3 },
+        ...(report.current.purchasing.supplierBreakdown.length > 0
+          ? report.current.purchasing.supplierBreakdown.slice(0, 8).map((s) => ({
+              text: `* ${s.supplierName}: ${inr(s.totalSpend)} (${s.invoiceCount} invoice(s))`,
+            }))
+          : [{ text: '* No confirmed supplier purchases recorded for this month.' }]),
+        { text: '', spacingAfter: 4 },
+
+        { text: '3. Food Waste & Inventory Valuation', size: 12, bold: true, spacingAfter: 3 },
+        { text: `Recorded Waste Cost: ${inr(report.current.waste.totalWasteCost)} (${report.current.waste.wasteEventCount} events, ${fmtPct(report.comparison.wasteCostChangePct)})` },
+        { text: `Current Active Inventory Valuation: ${inr(report.inventoryValuation.currentActiveInventoryValue)} across ${report.inventoryValuation.activeBatchCount} active batch(es)` },
+        { text: `Low-Stock Ingredients: ${report.inventoryValuation.lowStockCount}` },
+        ...(report.current.waste.topIngredients.slice(0, 5).map((w) => ({
+          text: `* Top Waste: ${w.ingredientName} - ${w.totalQuantity} ${w.unit} (${inr(w.totalCost)})`,
+        }))),
+        { text: '', spacingAfter: 4 },
+
+        { text: '4. Sustainability & Community Food Recovery', size: 12, bold: true, spacingAfter: 3 },
+        { text: `Surplus Published: ${report.current.recovery.surplusPublishedQuantity} units across ${report.current.recovery.surplusListingsCount} listing(s)` },
+        { text: `Verified Food Collected by NGOs: ${report.current.recovery.totalCollectedQuantity} units (${report.current.recovery.collectionsCompletedCount} collection(s), ${fmtPct(report.comparison.recoveryChangePct)})`, spacingAfter: 6 },
+
+        { text: '5. AI-Supported Operational Recommendations', size: 12, bold: true, spacingAfter: 3 },
+        ...report.insights.map((ins) => ({
+          text: `* [${ins.dataPeriod}] ${ins.title}: ${ins.explanation} Recommendation: ${ins.recommendation}`,
+        })),
+        { text: '', spacingAfter: 4 },
+
+        { text: '6. Data Quality & Accounting Disclaimers', size: 11, bold: true, spacingAfter: 2 },
+        { text: `* ${report.accountingNotes.noDoubleCountingPolicy}`, size: 9 },
+        { text: `* ${report.accountingNotes.revenueSourcePolicy}`, size: 9 },
+        ...(report.dataQuality.missingInformation.length > 0
+          ? report.dataQuality.missingInformation.map((m) => ({ text: `* Data Note: ${m}`, size: 9 }))
+          : [{ text: '* All core revenue, purchasing, and operating expense categories have recorded entries for this month.', size: 9 }]),
+      ];
+
+      const pdfBuffer = buildPdfBuffer(lines);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="freshloop-monthly-report-${report.month}.pdf"`);
+      res.status(200).send(pdfBuffer);
+    } catch (error) {
+      next(error);
+    }
+  }
+);

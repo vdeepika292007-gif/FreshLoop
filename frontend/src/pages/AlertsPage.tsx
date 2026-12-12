@@ -10,6 +10,7 @@ import {
   Filter,
   Info
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -60,13 +61,19 @@ export default function AlertsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
-          Recorded-Date Review Queue
-        </h1>
-        <p className="text-xs text-charcoal-500 mt-0.5">
-          Review batches reaching their operator-entered date labels. Configure your lead-time threshold in Settings.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
+            Stock Alerts &amp; Date Review Queue
+          </h1>
+          <p className="text-xs text-charcoal-500 mt-0.5">
+            Warnings about low stock, recorded dates, and unusual consumption.{' '}
+            <Link to="/app/stock-movements" className="text-forest-700 font-semibold underline hover:text-forest-800">
+              View Stock Movements
+            </Link>{' '}
+            for the historical record of quantity changes.
+          </p>
+        </div>
       </div>
 
       {error && <Alert variant="danger">{error}</Alert>}

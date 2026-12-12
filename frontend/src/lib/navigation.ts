@@ -276,9 +276,18 @@ export const RESTAURANT_NAV_GROUPS: NavGroupConfig[] = [
     title: 'Reports',
     items: [
       {
+        id: 'monthly-performance',
+        label: 'Monthly Performance',
+        secondaryLabel: 'Business P&L & PDF Report',
+        to: '/app/reports/monthly',
+        icon: BarChart3,
+        permission: 'reports:view',
+        keywords: ['monthly', 'financial', 'profit', 'loss', 'pdf', 'revenue', 'expenses'],
+      },
+      {
         id: 'reports',
-        label: 'Reports',
-        secondaryLabel: 'Exports & Summaries',
+        label: 'Reports & Exports',
+        secondaryLabel: 'CSV & Waste Summaries',
         to: '/app/reports',
         icon: BarChart3,
         permission: 'reports:view',

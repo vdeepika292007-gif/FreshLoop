@@ -33,18 +33,32 @@ export const NavGroup: React.FC<NavGroupProps> = ({ group, visibleItems, onSelec
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        className="w-full flex items-center justify-between px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 hover:text-charcoal-700 transition-colors"
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors ${
+          hasActiveChild
+            ? 'bg-forest-50/90 text-forest-900 border border-forest-200/80'
+            : isOpen
+            ? 'bg-gray-100/80 text-charcoal-800 hover:bg-gray-100'
+            : 'text-charcoal-600 hover:bg-gray-100 hover:text-charcoal-900'
+        }`}
       >
-        <span>{group.title}</span>
-        {isOpen ? (
-          <ChevronDown className="w-3 h-3 text-gray-400" />
-        ) : (
-          <ChevronRight className="w-3 h-3 text-gray-400" />
-        )}
+        <span className="flex items-center gap-2">
+          <span>{group.title}</span>
+          {!isOpen && hasActiveChild && (
+            <span className="w-1.5 h-1.5 rounded-full bg-forest-600" aria-hidden="true" />
+          )}
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="text-[10px] font-medium text-charcoal-400">{visibleItems.length}</span>
+          {isOpen ? (
+            <ChevronDown className="w-4 h-4 text-charcoal-600" />
+          ) : (
+            <ChevronRight className="w-4 h-4 text-charcoal-500" />
+          )}
+        </span>
       </button>
 
       {isOpen && (
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 pl-1.5 ml-2 border-l-2 border-gray-200/80">
           {visibleItems.map((item) => (
             <NavItem key={item.id} item={item} onSelect={onSelectItem} />
           ))}

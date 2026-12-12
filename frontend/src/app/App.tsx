@@ -50,6 +50,7 @@ import StockMovementsPage from '../pages/StockMovementsPage';
 import WasteEventsPage from '../pages/WasteEventsPage';
 import AlertsPage from '../pages/AlertsPage';
 import ReportsPage from '../pages/ReportsPage';
+import MonthlyPerformancePage from '../pages/MonthlyPerformancePage';
 import InsightsPage from '../pages/InsightsPage';
 import SettingsPage from '../pages/SettingsPage';
 import OrganizationsPage from '../pages/OrganizationsPage';
@@ -109,6 +110,7 @@ export default function App() {
           <Route path="waste" element={<WasteEventsPage />} />
           <Route path="alerts" element={<AlertsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports/monthly" element={<MonthlyPerformancePage />} />
           <Route path="insights" element={<InsightsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
           <Route path="settings" element={<SettingsPage />} />

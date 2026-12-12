@@ -29,6 +29,7 @@ import { WorkflowStepper } from '../components/ui/WorkflowStepper';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { CollectionTimeline } from '../components/community/CollectionTimeline';
 
 const TRACKER_STAGES = [
   'Food Published',
@@ -376,43 +377,14 @@ export default function CommunityConnectPage() {
                       </div>
                     </div>
 
-                    {/* 11-Stage Visual Progress Tracker */}
+                    {/* 11-Stage Connected Journey Timeline */}
                     <div className="pt-2 border-t border-gray-100">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-2">
-                        Collection Journey (11 Stages)
-                      </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 text-[11px]">
-                        {TRACKER_STAGES.map((label, idx) => {
-                          const isCompleted = idx < stageIdx;
-                          const isCurrent = idx === stageIdx;
-                          const ts = stageTs[idx];
-                          return (
-                            <div
-                              key={label}
-                              className={`p-2 rounded-lg border transition-colors ${
-                                isCurrent
-                                  ? 'bg-amber-50 border-amber-400 text-amber-950 font-bold ring-1 ring-amber-300'
-                                  : isCompleted
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 font-medium'
-                                  : 'bg-gray-50 border-gray-200 text-gray-400'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between text-[10px] opacity-80">
-                                <span>{idx + 1}.</span>
-                                <span>{isCurrent ? 'ACTIVE' : isCompleted ? 'DONE' : 'PENDING'}</span>
-                              </div>
-                              <div className="truncate mt-0.5" title={label}>
-                                {label}
-                              </div>
-                              {ts && (
-                                <div className="text-[9px] opacity-75 mt-0.5 truncate">
-                                  {formatDateTime(ts, tz)}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <CollectionTimeline
+                        currentStageIndex={stageIdx}
+                        stageTimestamps={stageTs}
+                        statusLabel={card.trackerStatusLabel}
+                        timeZone={tz}
+                      />
                     </div>
 
                     {/* Interactive NGO Request / Waiting Status Section */}

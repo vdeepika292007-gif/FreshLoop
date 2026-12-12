@@ -44,7 +44,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [newOpen, setNewOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [alertSummary, setAlertSummary] = useState<{
     dateCount: number;
@@ -92,10 +94,23 @@ export const Navbar: React.FC<NavbarProps> = ({
     const handleClickOutside = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setSearchOpen(false);
+        setMobileSearchOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        setMobileSearchOpen(true);
+        setTimeout(() => searchInputRef.current?.focus(), 20);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const totalAlerts =
@@ -183,10 +198,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Global Quick Search */}
       {activeOrg && (
-        <div ref={searchRef} className="relative hidden md:block flex-1 max-w-sm">
+        <div
+          ref={searchRef}
+          className={`relative flex-1 max-w-md ${
+            mobileSearchOpen ? 'block absolute left-3 right-3 top-16 z-50 bg-white p-2 rounded-xl shadow-lg border border-gray-200 md:static md:p-0 md:shadow-none md:border-0 md:bg-transparent' : 'hidden md:block'
+          }`}
+        >
           <div className="relative">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-charcoal-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={searchInputRef}
               type="search"
               value={searchQuery}
               onFocus={() => setSearchOpen(true)}
@@ -198,15 +219,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 if (e.key === 'Enter' && filteredSearch.length > 0) {
                   navigate(filteredSearch[0].to);
                   setSearchOpen(false);
+                  setMobileSearchOpen(false);
                   setSearchQuery('');
                 } else if (e.key === 'Escape') {
                   setSearchOpen(false);
+                  setMobileSearchOpen(false);
                 }
               }}
               placeholder="Jump to page or action (e.g. Count Stock, Bill Snap)..."
               aria-label="Global quick search"
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-forest-500 focus:bg-white transition-colors"
+              className="w-full pl-9 pr-14 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-full text-charcoal-900 placeholder:text-charcoal-400 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:bg-white transition-colors"
             />
+            <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-charcoal-500 bg-gray-100 border border-gray-200 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+              Ctrl K
+            </span>
           </div>
 
           {searchOpen && (
@@ -221,9 +247,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onClick={() => {
                       navigate(item.to);
                       setSearchOpen(false);
+                      setMobileSearchOpen(false);
                       setSearchQuery('');
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-gray-50 flex flex-col"
+                    className="w-full text-left px-3 py-2 hover:bg-forest-50/60 flex flex-col"
                   >
                     <span className="text-xs font-semibold text-charcoal-900">{item.label}</span>
                     <span className="text-[11px] text-gray-500">{item.subtitle}</span>
@@ -236,6 +263,21 @@ export const Navbar: React.FC<NavbarProps> = ({
       )}
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {activeOrg && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSearchOpen((prev) => !prev);
+              setSearchOpen(true);
+              setTimeout(() => searchInputRef.current?.focus(), 20);
+            }}
+            className="md:hidden p-2 rounded-full text-charcoal-700 hover:bg-gray-100"
+            aria-label="Open quick search"
+            title="Quick jump search"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        )}
         {/* Contextual + New Quick Action */}
         {activeOrg && availableQuickActions.length > 0 && (
           <div className="relative">

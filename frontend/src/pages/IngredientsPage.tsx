@@ -7,7 +7,8 @@ import {
   RotateCcw, 
   Edit2, 
   Apple, 
-  AlertCircle 
+  AlertCircle,
+  Info
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -182,11 +183,31 @@ export default function IngredientsPage() {
         </div>
 
         {canManage && (
-          <Button variant="primary" size="sm" onClick={handleOpenCreate}>
+          <Button variant="primary" size="md" onClick={handleOpenCreate} className="shadow-sm">
             <Plus className="w-4 h-4 mr-1.5" />
-            Add Ingredient
+            + Add Ingredient
           </Button>
         )}
+      </div>
+
+      {/* Quick Workflow Guide */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+        <div className="p-2.5 rounded-lg bg-forest-50/70 border border-forest-200">
+          <span className="font-semibold text-forest-900 block">Add Ingredient</span>
+          <span className="text-forest-800">Create the ingredient record.</span>
+        </div>
+        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
+          <span className="font-semibold text-charcoal-900 block">Receive Stock Batch</span>
+          <span className="text-charcoal-500">Record an actual delivery of that ingredient.</span>
+        </div>
+        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
+          <span className="font-semibold text-charcoal-900 block">Inventory</span>
+          <span className="text-charcoal-500">View currently recorded stock.</span>
+        </div>
+        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
+          <span className="font-semibold text-charcoal-900 block">Count Stock</span>
+          <span className="text-charcoal-500">Physically count stock and record actual quantities.</span>
+        </div>
       </div>
 
       {error && <Alert variant="danger">{error}</Alert>}
@@ -223,17 +244,29 @@ export default function IngredientsPage() {
               ))}
             </select>
 
-            <label className="flex items-center gap-2 text-xs text-charcoal-600 cursor-pointer select-none">
+            <label
+              className="flex items-center gap-2 text-xs text-charcoal-600 cursor-pointer select-none"
+              title="Archived: A record is inactive and excluded from normal active operations, but its historical information remains available."
+            >
               <input
                 type="checkbox"
                 checked={showArchived}
                 onChange={(e) => setShowArchived(e.target.checked)}
                 className="rounded text-forest-600 focus:ring-forest-500"
               />
-              Show Archived
+              <span>Show Archived</span>
+              <Info className="w-3.5 h-3.5 text-charcoal-400" />
             </label>
           </div>
         </div>
+        {showArchived && (
+          <div className="mt-3 text-xs text-charcoal-600 bg-gray-50 border border-gray-200 rounded-md px-3 py-2 flex items-center gap-2">
+            <Info className="w-4 h-4 text-forest-700 flex-shrink-0" />
+            <span>
+              <strong>Archived:</strong> A record is inactive and excluded from normal active operations, but its historical information remains available. (Note: Empty stock batches are marked <em>Depleted</em>, not Archived.)
+            </span>
+          </div>
+        )}
       </Card>
 
       {/* Ingredients Table */}
@@ -245,6 +278,7 @@ export default function IngredientsPage() {
                 <th className="py-3 px-4">Ingredient Name</th>
                 <th className="py-3 px-4">Category</th>
                 <th className="py-3 px-4">Base Unit</th>
+                <th className="py-3 px-4">Min Stock Level</th>
                 <th className="py-3 px-4">Supplier</th>
                 <th className="py-3 px-4">Storage Notes</th>
                 <th className="py-3 px-4">Status</th>
@@ -294,6 +328,13 @@ export default function IngredientsPage() {
                     <td className="py-3.5 px-4 font-mono text-xs text-charcoal-600">
                       {ing.baseUnit}
                     </td>
+                    <td className="py-3.5 px-4 text-xs text-charcoal-700 font-medium">
+                      {ing.minStockLevel != null && ing.minStockLevel > 0 ? (
+                        `${ing.minStockLevel} ${ing.baseUnit}`
+                      ) : (
+                        <span className="text-charcoal-400 italic">Not set</span>
+                      )}
+                    </td>
                     <td className="py-3.5 px-4 text-xs text-charcoal-600">
                       {ing.supplier || <span className="text-charcoal-400 italic">None</span>}
                     </td>
@@ -301,9 +342,19 @@ export default function IngredientsPage() {
                       {ing.storageNotes || <span className="text-charcoal-400 italic">Standard ambient</span>}
                     </td>
                     <td className="py-3.5 px-4">
-                      <Badge variant={ing.archivedAt ? 'danger' : 'success'} size="sm">
-                        {ing.archivedAt ? 'Archived' : 'Active'}
-                      </Badge>
+                      <span
+                        className="inline-flex items-center gap-1"
+                        title={
+                          ing.archivedAt
+                            ? 'Archived: A record is inactive and excluded from normal active operations, but its historical information remains available.'
+                            : 'Active ingredient available for receiving and inventory tracking.'
+                        }
+                      >
+                        <Badge variant={ing.archivedAt ? 'danger' : 'success'} size="sm">
+                          {ing.archivedAt ? 'Archived' : 'Active'}
+                        </Badge>
+                        {ing.archivedAt && <Info className="w-3.5 h-3.5 text-charcoal-400" />}
+                      </span>
                     </td>
                     {canManage && (
                       <td className="py-3.5 px-4 text-right">

@@ -18,8 +18,10 @@ import {
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../middleware/errorHandler.js';
 import { getAuthOrgId, getAuthUserId } from '../../utils/orgScope.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
+import { getRouteEstimate } from './routingProvider.js';
 
 export const communityRouter = Router();
+const inFlightNgoRequests = new Set<string>();
 
 communityRouter.use(requireAuth, requireOrgMember);
 
@@ -995,6 +997,31 @@ communityRouter.get(
         .lean()
         .exec();
 
+      const ngoOrgId = getAuthOrgId(req);
+      const listingIds = listings.map((l) => l._id);
+      const activeRequests =
+        listingIds.length > 0
+          ? await CommunityRequestModel.find({
+              ngoOrgId,
+              listingId: { $in: listingIds },
+              status: { $in: ACTIVE_COLLECTION_STATUSES },
+            })
+              .select('_id listingId status requestedQuantity approvedQuantity scheduledPickupTime createdAt')
+              .lean()
+              .exec()
+          : [];
+      const activeRequestByListing = new Map<string, any>();
+      for (const ar of activeRequests) {
+        activeRequestByListing.set(ar.listingId.toString(), {
+          id: ar._id,
+          status: ar.status,
+          requestedQuantity: ar.requestedQuantity,
+          approvedQuantity: ar.approvedQuantity,
+          scheduledPickupTime: ar.scheduledPickupTime,
+          createdAt: ar.createdAt,
+        });
+      }
+
       const ngoCoords = req.organization?.location?.coordinates;
       const maxDist = maxDistanceKm ? Number(maxDistanceKm) : null;
 
@@ -1032,6 +1059,7 @@ communityRouter.get(
             status: l.status,
             distanceKm: match.distanceKm,
             matchBasis: match.matchBasis,
+            activeRequest: activeRequestByListing.get(l._id.toString()) || null,
           };
         })
         .filter((item) => {
@@ -1086,39 +1114,49 @@ communityRouter.post(
         throw new BadRequestError(`Requested quantity exceeds remaining available (${listing.quantityRemaining} ${listing.unit})`);
       }
 
-      const existingActive = await CommunityRequestModel.findOne({
-        listingId: listing._id,
-        ngoOrgId,
-        status: { $in: ACTIVE_COLLECTION_STATUSES },
-      }).exec();
-      if (existingActive) {
-        throw new ConflictError('Your organization already has an active request for this listing');
+      const lockKey = `${listing._id.toString()}:${ngoOrgId.toString()}`;
+      if (inFlightNgoRequests.has(lockKey)) {
+        throw new ConflictError('A request submission for this listing is already in progress');
       }
+      inFlightNgoRequests.add(lockKey);
+      let reqDoc;
+      try {
+        const existingActive = await CommunityRequestModel.findOne({
+          listingId: listing._id,
+          ngoOrgId,
+          status: { $in: ACTIVE_COLLECTION_STATUSES },
+        }).exec();
+        if (existingActive) {
+          throw new ConflictError('Your organization already has an active request for this listing');
+        }
 
-      const reqDoc = await CommunityRequestModel.create({
-        listingId: listing._id,
-        restaurantOrgId: listing.organizationId,
-        restaurantName: listing.organizationName,
-        ngoOrgId,
-        ngoName: req.organization!.name,
-        ngoVerificationStatus: req.organization!.verificationStatus,
-        foodName: listing.foodName,
-        unit: listing.unit,
-        requestedQuantity: body.requestedQuantity,
-        preferredPickupTime: new Date(body.preferredPickupTime),
-        ngoNotes: body.ngoNotes,
-        status: 'requested',
-        requestedBy: userId,
-        auditTrail: [
-          {
-            status: 'requested',
-            actorId: userId,
-            actorOrgType: req.organization!.organizationType,
-            at: new Date(),
-            note: `Requested ${body.requestedQuantity} ${listing.unit}`,
-          },
-        ],
-      });
+        reqDoc = await CommunityRequestModel.create({
+          listingId: listing._id,
+          restaurantOrgId: listing.organizationId,
+          restaurantName: listing.organizationName,
+          ngoOrgId,
+          ngoName: req.organization!.name,
+          ngoVerificationStatus: req.organization!.verificationStatus,
+          foodName: listing.foodName,
+          unit: listing.unit,
+          requestedQuantity: body.requestedQuantity,
+          preferredPickupTime: new Date(body.preferredPickupTime),
+          ngoNotes: body.ngoNotes,
+          status: 'requested',
+          requestedBy: userId,
+          auditTrail: [
+            {
+              status: 'requested',
+              actorId: userId,
+              actorOrgType: req.organization!.organizationType,
+              at: new Date(),
+              note: `Requested ${body.requestedQuantity} ${listing.unit}`,
+            },
+          ],
+        });
+      } finally {
+        inFlightNgoRequests.delete(lockKey);
+      }
 
       await createUniqueNotification({
         organizationId: listing.organizationId,
@@ -1511,12 +1549,28 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
     ]);
 
     const obj = requestDoc.toObject();
+    const restCoords = listing?.pickupLocation?.coordinates;
+    const ngoCoords = obj.tracking?.isLocationSharingActive ? obj.tracking?.latestLocation : undefined;
+    const routeInfo =
+      restCoords &&
+      ngoCoords &&
+      typeof restCoords.lat === 'number' &&
+      typeof restCoords.lng === 'number' &&
+      typeof ngoCoords.lat === 'number' &&
+      typeof ngoCoords.lng === 'number'
+        ? await getRouteEstimate(
+            { lat: ngoCoords.lat, lng: ngoCoords.lng },
+            { lat: restCoords.lat, lng: restCoords.lng }
+          )
+        : null;
+
     res.json({
       success: true,
       data: {
         ...obj,
         id: obj._id,
         locationFreshness,
+        routeInfo,
         ngoDestination: ngoOrg?.location
           ? {
               city: ngoOrg.location.city,

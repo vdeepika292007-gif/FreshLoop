@@ -194,7 +194,21 @@ batchRouter.get('/', async (req: Request, res: Response, next: NextFunction) => 
     }
 
     if (search && typeof search === 'string' && search.trim()) {
-      filter.batchNumber = { $regex: search.trim(), $options: 'i' };
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      const matchingIngredients = await IngredientModel.find({
+        organizationId: orgId,
+        name: regex,
+      })
+        .select('_id')
+        .lean()
+        .exec();
+      const matchingIds = matchingIngredients.map((i) => i._id);
+      const orClauses: any[] = [{ batchNumber: regex }, { deliveryReference: regex }];
+      if (matchingIds.length > 0) {
+        orClauses.push({ ingredientId: { $in: matchingIds } });
+      }
+      filter.$or = orClauses;
     }
 
     const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
