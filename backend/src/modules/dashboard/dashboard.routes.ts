@@ -9,8 +9,16 @@ import { WasteEventModel } from '../waste-events/WasteEvent.model.js';
 import { CommunityListingModel } from '../community/CommunityListing.model.js';
 import { CommunityRequestModel } from '../community/CommunityRequest.model.js';
 import { OrganizationModel } from '../organizations/Organization.model.js';
+import { MembershipModel } from '../organizations/Membership.model.js';
+import { BranchModel } from '../branches/Branch.model.js';
+import { SupplierModel } from '../suppliers/Supplier.model.js';
 import { PurchaseModel } from '../purchases/Purchase.model.js';
+import { ReceivingCheckModel } from '../receiving/ReceivingCheck.model.js';
+import { SpotCountModel } from '../spot-counts/SpotCount.model.js';
+import { DayCloseModel } from '../day-closes/DayClose.model.js';
+import { TemperatureLogModel, HoldTimerModel } from '../safety/SafetyModels.js';
 import { requireAuth, requireOrgMember } from '../../middleware/auth.js';
+import { BadRequestError } from '../../middleware/errorHandler.js';
 
 export const dashboardRouter = Router();
 
@@ -20,9 +28,46 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
   try {
     const orgId = req.organization!._id;
     const reminderLeadDays = req.organization?.settings?.reminderLeadDays || 3;
+    const tz = req.organization?.timezone || 'Asia/Kolkata';
 
-    const thirtyDaysAgo = new Date();
+    // Branch awareness
+    const branches = await BranchModel.find({ organizationId: orgId })
+      .sort({ isDefault: -1, name: 1 })
+      .select('name isDefault')
+      .lean()
+      .exec();
+
+    let selectedBranch: { id: string; name: string } | null = null;
+    const rawBranchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() : '';
+    if (rawBranchId && rawBranchId !== 'all') {
+      if (!mongoose.Types.ObjectId.isValid(rawBranchId)) {
+        throw new BadRequestError('Invalid branchId format');
+      }
+      const matched = branches.find((b) => b._id.toString() === rawBranchId);
+      if (!matched) {
+        throw new BadRequestError('Branch not found in this organization');
+      }
+      selectedBranch = { id: matched._id.toString(), name: matched.name };
+    }
+
+    const branchMatch = selectedBranch
+      ? { branchId: new mongoose.Types.ObjectId(selectedBranch.id) }
+      : {};
+
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+    const fourteenDaysAgo = new Date(now);
+    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+
+    const twentyFourHoursAgo = new Date(now.getTime() - 24 * 3600000);
+
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now);
+    const monthStartStr = `${todayStr.slice(0, 7)}-01`;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -30,6 +75,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
     // 1. Total Active Batches
     const activeBatchesCount = await InventoryBatchModel.countDocuments({
       organizationId: orgId,
+      ...branchMatch,
       status: 'active',
     });
 
@@ -42,6 +88,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
     // 3. Review Queue Count
     const batchesWithDates = await InventoryBatchModel.find({
       organizationId: orgId,
+      ...branchMatch,
       status: 'active',
       operatorRecordedDate: { $ne: null },
     })
@@ -60,23 +107,58 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
       }
     }
 
-    // 4. Waste Breakdown by Reason in last 30 days
-    const wasteByReasonAgg = await WasteEventModel.aggregate([
-      {
-        $match: {
-          organizationId: orgId,
-          recordedAt: { $gte: thirtyDaysAgo },
+    // 4. Waste Breakdown by Reason in last 30 days + Weekly Waste KPI
+    const [wasteByReasonAgg, weeklyWasteAgg, prevWeekWasteAgg] = await Promise.all([
+      WasteEventModel.aggregate([
+        {
+          $match: {
+            organizationId: orgId,
+            ...branchMatch,
+            recordedAt: { $gte: thirtyDaysAgo },
+          },
         },
-      },
-      {
-        $group: {
-          _id: '$reason',
-          totalQuantity: { $sum: '$quantity' },
-          totalCost: { $sum: { $ifNull: ['$estimatedCost', 0] } },
-          count: { $sum: 1 },
+        {
+          $group: {
+            _id: '$reason',
+            totalQuantity: { $sum: '$quantity' },
+            totalCost: { $sum: { $ifNull: ['$estimatedCost', 0] } },
+            count: { $sum: 1 },
+          },
         },
-      },
-      { $sort: { totalQuantity: -1 } },
+        { $sort: { totalQuantity: -1 } },
+      ]),
+      WasteEventModel.aggregate([
+        {
+          $match: {
+            organizationId: orgId,
+            ...branchMatch,
+            recordedAt: { $gte: sevenDaysAgo },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalCost: { $sum: { $ifNull: ['$estimatedCost', 0] } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      WasteEventModel.aggregate([
+        {
+          $match: {
+            organizationId: orgId,
+            ...branchMatch,
+            recordedAt: { $gte: fourteenDaysAgo, $lt: sevenDaysAgo },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalCost: { $sum: { $ifNull: ['$estimatedCost', 0] } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
     ]);
 
     const wasteByReason = wasteByReasonAgg.map((w) => ({
@@ -95,6 +177,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
       {
         $match: {
           organizationId: orgId,
+          ...branchMatch,
           recordedAt: { $gte: thirtyDaysAgo },
         },
       },
@@ -114,7 +197,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
     }));
 
     // 6. Recent Movements (last 5)
-    const recentMovements = await StockMovementModel.find({ organizationId: orgId })
+    const recentMovements = await StockMovementModel.find({ organizationId: orgId, ...branchMatch })
       .populate('ingredientId', 'name baseUnit')
       .populate('batchId', 'batchNumber')
       .populate('actorId', 'name')
@@ -124,7 +207,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
       .exec();
 
     // 7. Recent Waste Incidents (last 5)
-    const recentWasteEvents = await WasteEventModel.find({ organizationId: orgId })
+    const recentWasteEvents = await WasteEventModel.find({ organizationId: orgId, ...branchMatch })
       .populate('ingredientId', 'name')
       .populate('batchId', 'batchNumber')
       .sort({ recordedAt: -1 })
@@ -137,6 +220,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
       {
         $match: {
           organizationId: orgId,
+          ...branchMatch,
           occurredAt: { $gte: thirtyDaysAgo },
         },
       },
@@ -161,6 +245,7 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
     // 9. Total Inventory Valuation & Low-Stock Items
     const activeBatchesFull = await InventoryBatchModel.find({
       organizationId: orgId,
+      ...branchMatch,
       status: 'active',
     })
       .populate('ingredientId', 'name category baseUnit defaultUnitCost minStockLevel supplier')
@@ -224,15 +309,65 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
       }
     }
 
-    // Community Connect Pillar Summary + Purchasing Summary (real DB records)
-    const [ccListings, ccRequests, verifiedNgoCount, recentPurchasesCount] = await Promise.all([
-      CommunityListingModel.find({ organizationId: orgId }).lean().exec(),
+    // Community Connect Pillar Summary + Operational Attention & Setup Metrics (real DB records)
+    const [
+      ccListings,
+      ccRequests,
+      verifiedNgoCount,
+      recentPurchasesCount,
+      openReceivingDiscrepancies,
+      submittedSpotCounts,
+      daysClosedThisMonth,
+      todayDayClose,
+      recentTempBreaches,
+      overdueHoldTimers,
+      suppliersCount,
+      teamCount,
+    ] = await Promise.all([
+      CommunityListingModel.find({ organizationId: orgId, ...branchMatch }).lean().exec(),
       CommunityRequestModel.find({ restaurantOrgId: orgId }).lean().exec(),
       OrganizationModel.countDocuments({
         organizationType: { $in: ['ngo', 'community_org'] },
         verificationStatus: 'verified',
       }),
-      PurchaseModel.countDocuments({ organizationId: orgId, invoiceDate: { $gte: thirtyDaysAgo } }),
+      PurchaseModel.countDocuments({ organizationId: orgId, ...branchMatch, invoiceDate: { $gte: thirtyDaysAgo } }),
+      ReceivingCheckModel.countDocuments({
+        organizationId: orgId,
+        ...branchMatch,
+        hasDiscrepancy: true,
+        resolutionStatus: { $in: ['open', 'credit_requested'] },
+      }),
+      SpotCountModel.countDocuments({
+        organizationId: orgId,
+        ...branchMatch,
+        status: 'submitted',
+      }),
+      DayCloseModel.countDocuments({
+        organizationId: orgId,
+        ...branchMatch,
+        status: 'submitted',
+        closeDate: { $gte: monthStartStr, $lte: todayStr },
+      }),
+      DayCloseModel.findOne({
+        organizationId: orgId,
+        ...branchMatch,
+        closeDate: todayStr,
+      })
+        .select('status')
+        .lean()
+        .exec(),
+      TemperatureLogModel.countDocuments({
+        organizationId: orgId,
+        isBreach: true,
+        recordedAt: { $gte: twentyFourHoursAgo },
+      }),
+      HoldTimerModel.countDocuments({
+        organizationId: orgId,
+        status: 'active',
+        expiresAt: { $lt: now },
+      }),
+      SupplierModel.countDocuments({ organizationId: orgId }),
+      MembershipModel.countDocuments({ organizationId: orgId, status: 'active' }),
     ]);
 
     const ccActiveListings = ccListings.filter((l) => ['published', 'partially_allocated'].includes(l.status));
@@ -245,9 +380,223 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
     const ccTotalRecovered =
       Math.round(ccCompleted.reduce((s, r) => s + (r.collectedQuantity ?? r.approvedQuantity ?? 0), 0) * 100) / 100;
 
+    const dayCloseTodayStatus: 'submitted' | 'draft' | 'pending' =
+      todayDayClose?.status === 'submitted'
+        ? 'submitted'
+        : todayDayClose?.status === 'draft'
+        ? 'draft'
+        : 'pending';
+
+    // Weekly waste KPI + prior-week comparison only when prior data exists
+    const weeklyWasteCost = Math.round((weeklyWasteAgg[0]?.totalCost || 0) * 100) / 100;
+    const weeklyWasteEventsCount = weeklyWasteAgg[0]?.count || 0;
+    const prevWeekCount = prevWeekWasteAgg[0]?.count || 0;
+    const prevWeeklyWasteCost =
+      prevWeekCount > 0 ? Math.round((prevWeekWasteAgg[0]?.totalCost || 0) * 100) / 100 : null;
+
+    // Needs Attention Queue (ordered by urgency, deduped, real records only)
+    const needsAttention: Array<{
+      id: string;
+      title: string;
+      description: string;
+      category: 'stock' | 'purchasing' | 'community' | 'safety' | 'operations';
+      severity: 'high' | 'medium';
+      to: string;
+      actionLabel: string;
+      count: number;
+    }> = [];
+
+    if (recentTempBreaches > 0 || overdueHoldTimers > 0) {
+      needsAttention.push({
+        id: 'safety-alerts',
+        title: `${recentTempBreaches + overdueHoldTimers} food safety check${recentTempBreaches + overdueHoldTimers > 1 ? 's' : ''} need review`,
+        description: `${recentTempBreaches} temperature breach(es) in the last 24h and ${overdueHoldTimers} expired hold timer(s).`,
+        category: 'safety',
+        severity: 'high',
+        to: '/app/safety',
+        actionLabel: 'Open Safety Today',
+        count: recentTempBreaches + overdueHoldTimers,
+      });
+    }
+
+    if (ccIncomingRequests.length > 0) {
+      needsAttention.push({
+        id: 'ngo-requests',
+        title: `${ccIncomingRequests.length} NGO food request${ccIncomingRequests.length > 1 ? 's' : ''} awaiting approval`,
+        description: 'Review requested quantities and approve or schedule pickup.',
+        category: 'community',
+        severity: 'high',
+        to: '/app/community',
+        actionLabel: 'Review Requests',
+        count: ccIncomingRequests.length,
+      });
+    }
+
+    if (reviewQueueCount > 0) {
+      needsAttention.push({
+        id: 'expiring-batches',
+        title: `${reviewQueueCount} stock batch${reviewQueueCount > 1 ? 'es' : ''} nearing recorded date`,
+        description: `Batches within your ${reminderLeadDays}-day review/expiry window.`,
+        category: 'stock',
+        severity: 'high',
+        to: '/app/alerts',
+        actionLabel: 'Inspect Batches',
+        count: reviewQueueCount,
+      });
+    }
+
+    if (lowStockItems.length > 0) {
+      needsAttention.push({
+        id: 'low-stock',
+        title: `${lowStockItems.length} ingredient${lowStockItems.length > 1 ? 's' : ''} running low`,
+        description: `${lowStockItems.slice(0, 3).map((i) => i.name).join(', ')}${lowStockItems.length > 3 ? '...' : ''} at or below minimum stock.`,
+        category: 'stock',
+        severity: 'medium',
+        to: '/app/alerts',
+        actionLabel: 'View Low Stock',
+        count: lowStockItems.length,
+      });
+    }
+
+    if (openReceivingDiscrepancies > 0) {
+      needsAttention.push({
+        id: 'receiving-discrepancies',
+        title: `${openReceivingDiscrepancies} delivery mismatch${openReceivingDiscrepancies > 1 ? 'es' : ''} unresolved`,
+        description: 'Billed vs. physically received quantity differences awaiting supplier resolution.',
+        category: 'purchasing',
+        severity: 'medium',
+        to: '/app/receiving',
+        actionLabel: 'Check Deliveries',
+        count: openReceivingDiscrepancies,
+      });
+    }
+
+    if (submittedSpotCounts > 0) {
+      needsAttention.push({
+        id: 'spot-count-review',
+        title: `${submittedSpotCounts} stock count${submittedSpotCounts > 1 ? 's' : ''} ready to confirm`,
+        description: 'Physical counts submitted for variance review.',
+        category: 'stock',
+        severity: 'medium',
+        to: '/app/spot-counts',
+        actionLabel: 'Review Variances',
+        count: submittedSpotCounts,
+      });
+    }
+
+    if (ccAwaitingPickup.length + ccActivePickups.length > 0) {
+      const totalPickups = ccAwaitingPickup.length + ccActivePickups.length;
+      needsAttention.push({
+        id: 'scheduled-pickups',
+        title: `${totalPickups} surplus pickup${totalPickups > 1 ? 's' : ''} scheduled or in progress`,
+        description: 'Track NGO arrival and confirm food handover.',
+        category: 'community',
+        severity: 'medium',
+        to: '/app/community',
+        actionLabel: 'Track Pickups',
+        count: totalPickups,
+      });
+    }
+
+    if (dayCloseTodayStatus !== 'submitted' && (activeBatchesCount > 0 || totalIngredientsCount > 0)) {
+      needsAttention.push({
+        id: 'day-close-pending',
+        title: dayCloseTodayStatus === 'draft' ? 'Today’s Day Close is saved as a draft' : 'Today’s Day Close is not submitted yet',
+        description: `Record sales, covers, and leftovers for ${todayStr}.`,
+        category: 'operations',
+        severity: 'medium',
+        to: '/app/day-close',
+        actionLabel: 'Close the Day',
+        count: 1,
+      });
+    }
+
+    const setupSteps = [
+      {
+        id: 'branch',
+        label: 'Set up your organisation & branch',
+        completed: branches.length > 0,
+        to: '/app/organizations',
+        actionLabel: 'Manage Branches',
+      },
+      {
+        id: 'ingredients',
+        label: 'Add your first ingredients',
+        completed: totalIngredientsCount > 0,
+        to: '/app/ingredients',
+        actionLabel: 'Add Ingredients',
+      },
+      {
+        id: 'suppliers',
+        label: 'Add suppliers',
+        completed: suppliersCount > 0,
+        to: '/app/suppliers',
+        actionLabel: 'Add Suppliers',
+      },
+      {
+        id: 'opening-stock',
+        label: 'Record opening stock',
+        completed: activeBatchesCount > 0,
+        to: '/app/purchases',
+        actionLabel: 'Add Stock',
+      },
+      {
+        id: 'team',
+        label: 'Invite your team',
+        completed: teamCount > 1,
+        to: '/app/organizations',
+        actionLabel: 'Invite Staff',
+      },
+      {
+        id: 'community',
+        label: 'Explore Community Connect',
+        completed: ccListings.length > 0 || ccCompleted.length > 0,
+        to: '/app/community',
+        actionLabel: 'Open Community Connect',
+      },
+    ];
+    const completedSetupSteps = setupSteps.filter((s) => s.completed).length;
+
     res.json({
       success: true,
       data: {
+        isDemo: req.organization?.slug === 'green-valley-bistro-demo' || Boolean(req.organization?.name?.includes('[Sample')),
+        branches: branches.map((b) => ({ id: b._id, name: b.name, isDefault: b.isDefault })),
+        selectedBranch,
+        scopeLabel: selectedBranch ? selectedBranch.name : 'All Branches',
+        dayCloseTodayStatus,
+        needsAttention,
+        kpis: {
+          weeklyWasteCost: {
+            value: weeklyWasteCost,
+            eventsCount: weeklyWasteEventsCount,
+            previousValue: prevWeeklyWasteCost,
+            hasComparison: prevWeekCount > 0,
+            definition: 'Sum of estimated waste cost recorded over the last 7 days.',
+          },
+          portionsRecovered: {
+            value: ccTotalRecovered,
+            completedCount: ccCompleted.length,
+            definition: 'Total surplus food quantity confirmed as collected by verified NGOs.',
+          },
+          stockAlerts: {
+            value: lowStockItems.length + reviewQueueCount,
+            lowStockCount: lowStockItems.length,
+            expiringCount: reviewQueueCount,
+            definition: `Ingredients at/below minimum stock (${lowStockItems.length}) plus batches within ${reminderLeadDays}d review window (${reviewQueueCount}).`,
+          },
+          daysClosedThisMonth: {
+            value: daysClosedThisMonth,
+            todayStatus: dayCloseTodayStatus,
+            definition: 'Submitted Day Close records in the current calendar month.',
+          },
+        },
+        setupChecklist: {
+          steps: setupSteps,
+          completedCount: completedSetupSteps,
+          totalCount: setupSteps.length,
+          isComplete: completedSetupSteps === setupSteps.length,
+        },
         aiStatus: {
           geminiConfigured,
           flaskReachable,

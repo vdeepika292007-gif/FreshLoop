@@ -133,7 +133,7 @@ describe('Phase 5: Dashboard Analytics & Reports Integration', () => {
     expect(res.text).toContain('Butter');
   });
 
-  it('4. Organization isolation: Second organization sees 0 counts and clean dashboard', async () => {
+  it('4. Organization isolation: Second organization sees 0 counts, empty Needs Attention, and incomplete setupChecklist', async () => {
     const res = await request(app)
       .get('/api/v1/dashboard/metrics')
       .set('Authorization', `Bearer ${otherOrgToken}`)
@@ -143,5 +143,36 @@ describe('Phase 5: Dashboard Analytics & Reports Integration', () => {
     expect(res.body.data.activeBatchesCount).toBe(0);
     expect(res.body.data.totalIngredientsCount).toBe(0);
     expect(res.body.data.reviewQueueCount).toBe(0);
+    expect(res.body.data.needsAttention).toEqual([]);
+    expect(res.body.data.kpis.weeklyWasteCost.eventsCount).toBe(0);
+    expect(res.body.data.setupChecklist.isComplete).toBe(false);
+    expect(res.body.data.setupChecklist.completedCount).toBe(0);
+  });
+
+  it('5. Branch awareness: ?branchId filters metrics and rejects invalid/foreign branchId', async () => {
+    const branchRes = await request(app)
+      .post('/api/v1/branches')
+      .set('Authorization', `Bearer ${userToken}`)
+      .set('X-Organization-Id', userOrgId)
+      .send({ name: 'Indiranagar Branch', code: 'IND-01' });
+    expect(branchRes.status).toBe(201);
+    const branchId = branchRes.body.data.id;
+
+    const scoped = await request(app)
+      .get(`/api/v1/dashboard/metrics?branchId=${branchId}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .set('X-Organization-Id', userOrgId);
+    expect(scoped.status).toBe(200);
+    expect(scoped.body.data.scopeLabel).toBe('Indiranagar Branch');
+    expect(scoped.body.data.selectedBranch.id).toBe(branchId);
+    // Existing batches were created without branchId, so branch-scoped count is 0
+    expect(scoped.body.data.activeBatchesCount).toBe(0);
+
+    // Foreign branchId from userOrg cannot be queried by otherOrg
+    const foreignBranch = await request(app)
+      .get(`/api/v1/dashboard/metrics?branchId=${branchId}`)
+      .set('Authorization', `Bearer ${otherOrgToken}`)
+      .set('X-Organization-Id', otherOrgId);
+    expect(foreignBranch.status).toBe(400);
   });
 });
