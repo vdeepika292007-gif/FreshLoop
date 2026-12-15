@@ -81,7 +81,75 @@ describe('Phase 11: NGO Live GPS Sharing, Permission States & Participant Isolat
       .send({ decision: 'approve', approvedQuantity: 10 });
     expect(approve.status).toBe(200);
 
-    // 1. NGO records denied browser permission without fabricating coordinates
+    // 1. Before real GPS is shared, demo collection returns read-only demoTracking without mutating DB tracking
+    const demoPreView = await request(app)
+      .get(`/api/v1/community/collections/${requestId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Organization-Id', ownerOrgId);
+    expect(demoPreView.status).toBe(200);
+    expect(demoPreView.body.data.tracking.isLocationSharingActive).toBe(false);
+    expect(demoPreView.body.data.demoTracking).toBeTruthy();
+    expect(demoPreView.body.data.demoTracking.enabled).toBe(true);
+    expect(demoPreView.body.data.demoTracking.mode).toBe('simulated');
+    expect(demoPreView.body.data.demoTracking.label).toBe('DEMO GPS — SIMULATED LOCATION');
+    expect(demoPreView.body.data.demoTracking.waypoints.length).toBeGreaterThanOrEqual(5);
+
+    // 2. Non-demo organisation never receives simulated demoTracking
+    const realRestSignup = await request(app).post('/api/v1/auth/signup').send({
+      name: 'Real Owner',
+      email: `real.rest.${Date.now()}@example.com`,
+      password: '[REDACTED_DEMO_PASSWORD]',
+      organizationName: `Real Kitchen ${Date.now()}`,
+      organizationType: 'restaurant',
+    });
+    expect(realRestSignup.status).toBe(201);
+    const realToken = realRestSignup.body.token;
+    const realOrgId = realRestSignup.body.organization?.id || realRestSignup.body.organizations?.[0]?.id;
+
+    const realPub = await request(app)
+      .post('/api/v1/community/listings')
+      .set('Authorization', `Bearer ${realToken}`)
+      .set('X-Organization-Id', realOrgId)
+      .send({
+        foodName: 'Real Kitchen Surplus',
+        foodCategory: 'Cooked Meals',
+        quantityAvailable: 10,
+        unit: 'portions',
+        preparedAt: new Date().toISOString(),
+        availableUntil: new Date(Date.now() + 5 * 3600000).toISOString(),
+        pickupLocation: { address: '1 MG Rd', city: 'Bengaluru', area: 'MG Road' },
+        storageInfo: 'Hot-held > 63C',
+        contactPerson: 'Manager',
+        operatorReviewed: true,
+        publishNow: true,
+      });
+    expect(realPub.status).toBe(201);
+
+    const realReq = await request(app)
+      .post('/api/v1/community/ngo/requests')
+      .set('Authorization', `Bearer ${ngoToken}`)
+      .set('X-Organization-Id', ngoOrgId)
+      .send({
+        listingId: realPub.body.data.id,
+        requestedQuantity: 5,
+        preferredPickupTime: new Date(Date.now() + 2 * 3600000).toISOString(),
+      });
+    expect(realReq.status).toBe(201);
+
+    await request(app)
+      .patch(`/api/v1/community/requests/${realReq.body.data.id}/respond`)
+      .set('Authorization', `Bearer ${realToken}`)
+      .set('X-Organization-Id', realOrgId)
+      .send({ decision: 'approve', approvedQuantity: 5 });
+
+    const realView = await request(app)
+      .get(`/api/v1/community/collections/${realReq.body.data.id}`)
+      .set('Authorization', `Bearer ${realToken}`)
+      .set('X-Organization-Id', realOrgId);
+    expect(realView.status).toBe(200);
+    expect(realView.body.data.demoTracking).toBeNull();
+
+    // 3. NGO records denied browser permission without fabricating coordinates
     const deniedRes = await request(app)
       .post(`/api/v1/community/ngo/requests/${requestId}/location/state`)
       .set('Authorization', `Bearer ${ngoToken}`)

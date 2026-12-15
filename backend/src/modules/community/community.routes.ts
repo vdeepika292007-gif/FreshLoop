@@ -19,6 +19,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { getAuthOrgId, getAuthUserId } from '../../utils/orgScope.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
 import { getRouteEstimate } from './routingProvider.js';
+import { buildDemoTrackingPayload } from './demoTracking.js';
 
 export const communityRouter = Router();
 const inFlightNgoRequests = new Set<string>();
@@ -1537,13 +1538,17 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
       }
     }
 
-    const [listing, ngoOrg] = await Promise.all([
+    const [listing, ngoOrg, restaurantOrg] = await Promise.all([
       CommunityListingModel.findById(requestDoc.listingId)
         .select('quantityAvailable quantityRemaining availableUntil pickupLocation storageInfo collectionInstructions contactPerson')
         .lean()
         .exec(),
       OrganizationModel.findById(requestDoc.ngoOrgId)
-        .select('location.city location.address location.coordinates')
+        .select('name slug location.city location.address location.coordinates')
+        .lean()
+        .exec(),
+      OrganizationModel.findById(requestDoc.restaurantOrgId)
+        .select('name slug')
         .lean()
         .exec(),
     ]);
@@ -1564,6 +1569,22 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
           )
         : null;
 
+    const demoTracking = buildDemoTrackingPayload({
+      restaurantOrg,
+      ngoOrg,
+      restaurantName: requestDoc.restaurantName,
+      ngoName: requestDoc.ngoName,
+      pickupAddress: [
+        listing?.pickupLocation?.address,
+        listing?.pickupLocation?.area,
+        listing?.pickupLocation?.city,
+      ]
+        .filter(Boolean)
+        .join(', '),
+      status: requestDoc.status,
+      isRealGpsActive: Boolean(obj.tracking?.isLocationSharingActive),
+    });
+
     res.json({
       success: true,
       data: {
@@ -1571,6 +1592,7 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
         id: obj._id,
         locationFreshness,
         routeInfo,
+        demoTracking,
         ngoDestination: ngoOrg?.location
           ? {
               city: ngoOrg.location.city,

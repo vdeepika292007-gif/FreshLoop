@@ -260,11 +260,13 @@ export default function CollectionTrackingPage() {
           <Badge variant={['collected', 'completed'].includes(collection.status) ? 'success' : 'warning'}>
             Stage: {collection.status.replace(/_/g, ' ').toUpperCase()}
           </Badge>
-          <Badge variant={collection.tracking?.isLocationSharingActive ? 'success' : 'neutral'}>
+          <Badge variant={collection.tracking?.isLocationSharingActive || collection.demoTracking?.enabled ? 'info' : 'neutral'}>
             {collection.tracking?.isLocationSharingActive
               ? collection.locationFreshness === 'stale'
                 ? 'GPS: Stale (>10m)'
                 : 'GPS: Sharing Active'
+              : collection.demoTracking?.enabled
+              ? 'DEMO GPS — SIMULATED LOCATION'
               : collection.tracking?.locationPermissionState === 'denied'
               ? 'GPS: Permission Denied'
               : collection.tracking?.locationPermissionState === 'unavailable'
@@ -324,6 +326,7 @@ export default function CollectionTrackingPage() {
         ngoName={collection.ngoName}
         ngoDestination={collection.ngoDestination}
         locationFreshness={collection.locationFreshness}
+        demoTracking={collection.demoTracking}
         routeInfo={collection.routeInfo}
         tracking={collection.tracking}
         currentStatus={collection.status}

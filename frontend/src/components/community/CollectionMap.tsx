@@ -1,7 +1,31 @@
-import React from 'react';
-import { MapPin, Navigation, ExternalLink, Radio } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { MapPin, Navigation, ExternalLink, Radio, RotateCcw } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import { formatDateTime } from '../../lib/format';
+
+export interface DemoWaypoint {
+  step: number;
+  lat: number;
+  lng: number;
+  distanceRemainingKm: number;
+  estimatedMinutes: number;
+  statusText: string;
+  stageHint: string;
+  arrived: boolean;
+}
+
+export interface DemoTrackingData {
+  enabled: boolean;
+  mode: 'simulated';
+  label: string;
+  routeLabel: string;
+  restaurantName: string;
+  ngoName: string;
+  pickupAddress: string;
+  restaurantCoords: { lat: number; lng: number };
+  ngoStartCoords: { lat: number; lng: number };
+  waypoints: DemoWaypoint[];
+}
 
 interface CollectionMapProps {
   restaurantName: string;
@@ -18,6 +42,7 @@ interface CollectionMapProps {
     coordinates?: { lat: number; lng: number };
   } | null;
   locationFreshness?: 'fresh' | 'stale' | 'expired' | 'inactive';
+  demoTracking?: DemoTrackingData | null;
   routeInfo?: {
     provider?: string;
     available?: boolean;
@@ -51,13 +76,47 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
   ngoName,
   ngoDestination,
   locationFreshness,
+  demoTracking,
   routeInfo,
   tracking,
   currentStatus,
   timeZone = 'Asia/Kolkata',
 }) => {
-  const restCoords = pickupLocation?.coordinates;
-  const ngoCoords = tracking?.isLocationSharingActive ? tracking?.latestLocation : undefined;
+  const isDemoSimulated = Boolean(demoTracking?.enabled && !tracking?.isLocationSharingActive && demoTracking.waypoints.length > 0);
+  const [demoStep, setDemoStep] = useState(0);
+  const [lastSimUpdate, setLastSimUpdate] = useState<string>(() => new Date().toISOString());
+
+  useEffect(() => {
+    if (!isDemoSimulated || !demoTracking) return;
+    setDemoStep(0);
+    setLastSimUpdate(new Date().toISOString());
+    const timer = setInterval(() => {
+      setDemoStep((prev) => {
+        if (prev >= demoTracking.waypoints.length - 1) {
+          return prev;
+        }
+        setLastSimUpdate(new Date().toISOString());
+        return prev + 1;
+      });
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [isDemoSimulated, demoTracking]);
+
+  const handleRestartSimulation = () => {
+    setDemoStep(0);
+    setLastSimUpdate(new Date().toISOString());
+  };
+
+  const activeDemoWaypoint = isDemoSimulated && demoTracking
+    ? demoTracking.waypoints[Math.min(demoStep, demoTracking.waypoints.length - 1)]
+    : null;
+
+  const restCoords = pickupLocation?.coordinates || (isDemoSimulated ? demoTracking?.restaurantCoords : undefined);
+  const ngoCoords = tracking?.isLocationSharingActive
+    ? tracking?.latestLocation
+    : activeDemoWaypoint
+    ? { lat: activeDemoWaypoint.lat, lng: activeDemoWaypoint.lng }
+    : undefined;
   const isValidCoord = (c?: { lat?: number; lng?: number }) =>
     typeof c?.lat === 'number' &&
     typeof c?.lng === 'number' &&
@@ -71,13 +130,16 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
   const hasBothCoords = isValidCoord(restCoords) && isValidCoord(ngoCoords);
 
   // Compute relative SVG positions when both coordinates exist
-  let restSvg = { x: 220, y: 90 };
-  let ngoSvg = { x: 80, y: 90 };
+  let restSvg = { x: 245, y: 55 };
+  let ngoSvg = { x: 70, y: 135 };
+  let demoStartSvg = { x: 70, y: 135 };
   if (hasBothCoords && restCoords && ngoCoords) {
-    const minLat = Math.min(restCoords.lat, ngoCoords.lat);
-    const maxLat = Math.max(restCoords.lat, ngoCoords.lat);
-    const minLng = Math.min(restCoords.lng, ngoCoords.lng);
-    const maxLng = Math.max(restCoords.lng, ngoCoords.lng);
+    const refLat = isDemoSimulated && demoTracking ? demoTracking.ngoStartCoords.lat : ngoCoords.lat;
+    const refLng = isDemoSimulated && demoTracking ? demoTracking.ngoStartCoords.lng : ngoCoords.lng;
+    const minLat = Math.min(restCoords.lat, ngoCoords.lat, refLat);
+    const maxLat = Math.max(restCoords.lat, ngoCoords.lat, refLat);
+    const minLng = Math.min(restCoords.lng, ngoCoords.lng, refLng);
+    const maxLng = Math.max(restCoords.lng, ngoCoords.lng, refLng);
     const spanLat = Math.max(maxLat - minLat, 0.005);
     const spanLng = Math.max(maxLng - minLng, 0.005);
 
@@ -87,6 +149,7 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
     });
     restSvg = project(restCoords.lat, restCoords.lng);
     ngoSvg = project(ngoCoords.lat, ngoCoords.lng);
+    demoStartSvg = project(refLat, refLng);
   }
 
   const isApproaching =
@@ -113,6 +176,14 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
     if (tracking?.locationPermissionState === 'unavailable') {
       return <Badge variant="warning">Location Unavailable</Badge>;
     }
+    if (isDemoSimulated && activeDemoWaypoint) {
+      return (
+        <Badge variant="info" className="flex items-center gap-1">
+          <Radio className="w-3 h-3 animate-pulse" />
+          DEMO GPS — SIMULATED LOCATION
+        </Badge>
+      );
+    }
     if (tracking?.stoppedAt) {
       return <Badge variant="neutral">GPS Sharing Stopped</Badge>;
     }
@@ -127,6 +198,16 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
           <span>Pickup Location &amp; Live Collection Map</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {isDemoSimulated && (
+            <button
+              type="button"
+              onClick={handleRestartSimulation}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 text-charcoal-800 hover:bg-gray-100 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Restart Simulation
+            </button>
+          )}
           {isApproaching && (
             <Badge variant="info">
               {currentStatus === 'arrived' ? 'NGO Arrived at Pickup' : 'NGO Approaching Restaurant'}
@@ -147,18 +228,41 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
                 </pattern>
               </defs>
               <rect width="320" height="180" fill="url(#grid)" />
+              {isDemoSimulated && (
+                <>
+                  <line
+                    x1={demoStartSvg.x}
+                    y1={demoStartSvg.y}
+                    x2={restSvg.x}
+                    y2={restSvg.y}
+                    stroke="#cbd5e1"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={demoStartSvg.x}
+                    y1={demoStartSvg.y}
+                    x2={ngoSvg.x}
+                    y2={ngoSvg.y}
+                    stroke="#0284c7"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                </>
+              )}
               <line
                 x1={ngoSvg.x}
                 y1={ngoSvg.y}
                 x2={restSvg.x}
                 y2={restSvg.y}
                 stroke="#059669"
-                strokeWidth="2"
+                strokeWidth="2.5"
                 strokeDasharray="5,4"
               />
+              <circle cx={ngoSvg.x} cy={ngoSvg.y} r="11" fill="#bae6fd" opacity="0.65" />
               <circle cx={ngoSvg.x} cy={ngoSvg.y} r="7" fill="#0284c7" />
-              <text x={ngoSvg.x} y={ngoSvg.y - 11} textAnchor="middle" fontSize="9" fontWeight="700" fill="#0369a1">
-                NGO
+              <text x={ngoSvg.x} y={ngoSvg.y - 13} textAnchor="middle" fontSize="9" fontWeight="700" fill="#0369a1">
+                {isDemoSimulated ? 'NGO (Demo)' : 'NGO'}
               </text>
               <circle cx={restSvg.x} cy={restSvg.y} r="7" fill="#15803d" />
               <text x={restSvg.x} y={restSvg.y - 11} textAnchor="middle" fontSize="9" fontWeight="700" fill="#14532d">
@@ -208,7 +312,9 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
           </div>
 
           <div className="p-3 rounded-lg bg-sky-50/70 border border-sky-200">
-            <span className="text-[10px] font-bold uppercase text-sky-800 block">NGO Live Location ({ngoName})</span>
+            <span className="text-[10px] font-bold uppercase text-sky-800 block">
+              {isDemoSimulated ? `NGO Simulated Location (${ngoName})` : `NGO Live Location (${ngoName})`}
+            </span>
             {tracking?.isLocationSharingActive && tracking?.latestLocation ? (
               <div className="mt-1 space-y-1">
                 <p className="font-mono text-charcoal-900">
@@ -243,6 +349,28 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
                 >
                   View NGO Pin in OpenStreetMap <ExternalLink className="w-3 h-3" />
                 </a>
+              </div>
+            ) : isDemoSimulated && activeDemoWaypoint && demoTracking ? (
+              <div className="mt-1 space-y-1">
+                <p className="font-bold text-sky-900">
+                  {activeDemoWaypoint.arrived ? 'NGO Arrived (Simulated)' : 'Simulated tracking active'} &bull;{' '}
+                  <span className="font-semibold">{activeDemoWaypoint.statusText}</span>
+                </p>
+                <p className="font-mono text-charcoal-900">
+                  {activeDemoWaypoint.lat.toFixed(4)}, {activeDemoWaypoint.lng.toFixed(4)}
+                  <span className="ml-2 font-bold text-emerald-700">
+                    (Approx. distance: {activeDemoWaypoint.distanceRemainingKm} km)
+                  </span>
+                </p>
+                <p className="text-[11px] font-semibold text-emerald-800">
+                  Estimated arrival:{' '}
+                  {activeDemoWaypoint.arrived
+                    ? 'Arrived at pickup location'
+                    : `~${activeDemoWaypoint.estimatedMinutes} min (simulated estimate)`}
+                </p>
+                <p className="text-[11px] text-gray-600">
+                  Last simulated update: {formatDateTime(lastSimUpdate, timeZone)} &bull; {demoTracking.routeLabel}
+                </p>
               </div>
             ) : (
               <p className="text-gray-600 mt-1">
