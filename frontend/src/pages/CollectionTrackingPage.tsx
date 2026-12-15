@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Radio, Square, CheckCircle2, MapPin } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -42,11 +42,13 @@ const STAGE_INDEX: Record<string, number> = {
 
 export default function CollectionTrackingPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { activeOrg } = useAuth();
   const tz = activeOrg?.timezone || 'Asia/Kolkata';
   const isNgo = activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org';
 
   const [collection, setCollection] = useState<any | null>(null);
+  const [fallbackPickups, setFallbackPickups] = useState<Array<{ id: string; foodName: string; status: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -68,6 +70,28 @@ export default function CollectionTrackingPage() {
     } catch (err: any) {
       setCollection(null);
       setError(err.message || 'Failed to load collection tracking');
+      if (activeOrg?.name?.includes('[Sample')) {
+        try {
+          if (isNgo) {
+            const reqRes = await api.get<{ data: any[] }>('/v1/community/ngo/requests');
+            setFallbackPickups(
+              (reqRes.data || [])
+                .filter((r) => ['approved', 'pickup_scheduled', 'ngo_preparing', 'en_route', 'arrived', 'handover_in_progress'].includes(r.status))
+                .slice(0, 5)
+                .map((r) => ({ id: r.id, foodName: r.foodName, status: r.status }))
+            );
+          } else {
+            const ovRes = await api.get<{ data: any }>('/v1/community/restaurant/overview');
+            setFallbackPickups(
+              (ovRes.data?.liveCollections || [])
+                .slice(0, 5)
+                .map((r: any) => ({ id: r.id, foodName: r.foodName, status: r.status }))
+            );
+          }
+        } catch {
+          // Ignore fallback fetch error
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -228,6 +252,25 @@ export default function CollectionTrackingPage() {
           {error || 'Collection transaction not found or access denied'}. Please select an active pickup from{' '}
           {isNgo ? 'Scheduled Pickups' : 'Community Connect'}.
         </Alert>
+        {fallbackPickups.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Active Sample Pickups Available Now</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              {fallbackPickups.map((p) => (
+                <Button
+                  key={p.id}
+                  size="sm"
+                  variant="primary"
+                  onClick={() => navigate(isNgo ? `/ngo/collections/${p.id}` : `/app/community/collections/${p.id}`)}
+                >
+                  Open {p.foodName} ({p.status.replace(/_/g, ' ')})
+                </Button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
       </div>
     );
   }
