@@ -57,7 +57,8 @@ export default function CollectionTrackingPage() {
   const lastSentAtRef = useRef<number>(0);
 
   const loadCollection = async () => {
-    if (!id) return;
+    if (!id || !activeOrg?.id) return;
+    setError(null);
     try {
       const res = await api.get<{ data: any }>(`/v1/community/collections/${id}`);
       setCollection(res.data);
@@ -65,6 +66,7 @@ export default function CollectionTrackingPage() {
         setCollectedQty(String(res.data.approvedQuantity || res.data.requestedQuantity || ''));
       }
     } catch (err: any) {
+      setCollection(null);
       setError(err.message || 'Failed to load collection tracking');
     } finally {
       setLoading(false);
@@ -72,6 +74,7 @@ export default function CollectionTrackingPage() {
   };
 
   useEffect(() => {
+    if (!activeOrg?.id) return;
     loadCollection();
     const interval = setInterval(loadCollection, 10000);
     window.addEventListener('freshloop:data-updated', loadCollection);
@@ -82,7 +85,7 @@ export default function CollectionTrackingPage() {
         navigator.geolocation.clearWatch(watchIdRef.current);
       }
     };
-  }, [id]);
+  }, [id, activeOrg?.id]);
 
   const isActiveStage =
     collection &&
@@ -212,7 +215,22 @@ export default function CollectionTrackingPage() {
   };
 
   if (loading) return <div className="h-64 bg-white border border-gray-200 rounded-xl animate-pulse" />;
-  if (!collection) return <Alert variant="danger">{error || 'Collection not found'}</Alert>;
+  if (!collection) {
+    return (
+      <div className="space-y-4">
+        <Link
+          to={isNgo ? '/ngo/pickups' : '/app/community'}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Back to {isNgo ? 'Pickups' : 'Community Connect'}
+        </Link>
+        <Alert variant="danger">
+          {error || 'Collection transaction not found or access denied'}. Please select an active pickup from{' '}
+          {isNgo ? 'Scheduled Pickups' : 'Community Connect'}.
+        </Alert>
+      </div>
+    );
+  }
 
   const activeIdx = STAGE_INDEX[collection.status] ?? 2;
   const stageTimestamps: Record<number, string | undefined> = {

@@ -1511,10 +1511,30 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid collection ID');
 
-    const requestDoc = await CommunityRequestModel.findOne({
+    let requestDoc = await CommunityRequestModel.findOne({
       _id: id,
       $or: [{ restaurantOrgId: orgId }, { ngoOrgId: orgId }],
     }).exec();
+
+    // Fallback: if caller passed a CommunityListing ID belonging to this org, resolve its primary request
+    if (!requestDoc) {
+      const listingMatch = await CommunityListingModel.findOne({
+        _id: id,
+        organizationId: orgId,
+      })
+        .select('_id')
+        .lean()
+        .exec();
+      if (listingMatch) {
+        requestDoc = await CommunityRequestModel.findOne({
+          listingId: listingMatch._id,
+          restaurantOrgId: orgId,
+          status: { $nin: ['cancelled', 'rejected', 'expired'] },
+        })
+          .sort({ updatedAt: -1 })
+          .exec();
+      }
+    }
 
     if (!requestDoc) {
       throw new NotFoundError('Collection transaction not found or access denied');
