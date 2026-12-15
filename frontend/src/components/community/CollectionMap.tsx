@@ -114,9 +114,9 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
       return <Badge variant="warning">Location Unavailable</Badge>;
     }
     if (tracking?.stoppedAt) {
-      return <Badge variant="neutral">Sharing Stopped</Badge>;
+      return <Badge variant="neutral">GPS Sharing Stopped</Badge>;
     }
-    return <Badge variant="neutral">Status: {currentStatus.replace(/_/g, ' ').toUpperCase()}</Badge>;
+    return <Badge variant="neutral">GPS Not Shared</Badge>;
   };
 
   return (
@@ -171,10 +171,16 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
               <p className="font-medium text-charcoal-800">
                 {tracking?.isLocationSharingActive
                   ? 'NGO location shared; waiting for restaurant coordinates for distance plot.'
+                  : tracking?.locationPermissionState === 'denied'
+                  ? 'Location permission was denied by the NGO browser.'
+                  : tracking?.locationPermissionState === 'unavailable'
+                  ? 'NGO device GPS is currently unavailable.'
                   : 'Live GPS location is not currently shared.'}
               </p>
               <p className="text-[11px] text-gray-500">
-                Showing confirmed pickup location and latest collection stage.
+                {tracking?.isLocationSharingActive
+                  ? 'Showing confirmed pickup location and latest shared coordinates.'
+                  : `Workflow stage is "${currentStatus.replace(/_/g, ' ')}". Showing confirmed pickup location; live GPS is only shown when explicitly started by the NGO.`}
               </p>
             </div>
           )}

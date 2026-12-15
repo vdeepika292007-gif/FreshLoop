@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   Plus, 
   Search, 
@@ -18,6 +19,7 @@ import { Alert } from '../components/ui/Alert';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { Ingredient } from '../lib/types';
+import { StockWorkflowCards } from '../components/inventory/StockWorkflowCards';
 
 const CATEGORIES = [
   'All',
@@ -36,6 +38,7 @@ const BASE_UNITS = ['kg', 'g', 'liters', 'ml', 'count', 'boxes', 'packs'];
 
 export default function IngredientsPage() {
   const { activeOrg } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,8 +85,19 @@ export default function IngredientsPage() {
   };
 
   useEffect(() => {
-    fetchIngredients();
-  }, [activeOrg?.id, category, showArchived]);
+    const timer = setTimeout(() => {
+      fetchIngredients();
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [activeOrg?.id, category, showArchived, search]);
+
+  useEffect(() => {
+    if (canManage && searchParams.get('action') === 'add') {
+      handleOpenCreate();
+      searchParams.delete('action');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [canManage, searchParams, setSearchParams]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,24 +205,11 @@ export default function IngredientsPage() {
       </div>
 
       {/* Quick Workflow Guide */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-        <div className="p-2.5 rounded-lg bg-forest-50/70 border border-forest-200">
-          <span className="font-semibold text-forest-900 block">Add Ingredient</span>
-          <span className="text-forest-800">Create the ingredient record.</span>
-        </div>
-        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-          <span className="font-semibold text-charcoal-900 block">Receive Stock Batch</span>
-          <span className="text-charcoal-500">Record an actual delivery of that ingredient.</span>
-        </div>
-        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-          <span className="font-semibold text-charcoal-900 block">Inventory</span>
-          <span className="text-charcoal-500">View currently recorded stock.</span>
-        </div>
-        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-          <span className="font-semibold text-charcoal-900 block">Count Stock</span>
-          <span className="text-charcoal-500">Physically count stock and record actual quantities.</span>
-        </div>
-      </div>
+      <StockWorkflowCards
+        activeCard="add-ingredient"
+        canManageIngredients={canManage}
+        onAddIngredient={handleOpenCreate}
+      />
 
       {error && <Alert variant="danger">{error}</Alert>}
 

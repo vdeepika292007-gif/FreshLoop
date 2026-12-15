@@ -1734,7 +1734,74 @@ communityRouter.post(
           entityId: requestDoc._id.toString(),
           metadata: { permissionState: body.permissionState },
         });
+        await createUniqueNotification({
+          organizationId: requestDoc.restaurantOrgId,
+          type: 'LOCATION_SHARING_STARTED',
+          title: `${requestDoc.ngoName} started live location sharing`,
+          message: `Live pickup location is now active for ${requestDoc.foodName}.`,
+          relatedType: 'CommunityRequest',
+          relatedId: requestDoc._id.toString(),
+          dedupeKey: `loc-start:${requestDoc._id.toString()}:${Math.floor(Date.now() / 60000)}`,
+        });
       }
+
+      res.json({ success: true, data: { ...requestDoc.toObject(), id: requestDoc._id } });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// NGO records denied/unavailable GPS permission state without fabricating coordinates
+communityRouter.post(
+  '/ngo/requests/:id/location/state',
+  requireOrgType(['ngo', 'community_org']),
+  requirePermission('ngo:request'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const ngoOrgId = getAuthOrgId(req);
+      const userId = getAuthUserId(req);
+      const { id } = req.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid request ID');
+
+      const body = z
+        .object({
+          permissionState: z.enum(['denied', 'unavailable']),
+        })
+        .parse(req.body);
+
+      const requestDoc = await CommunityRequestModel.findOne({ _id: id, ngoOrgId }).exec();
+      if (!requestDoc) throw new NotFoundError('Collection request not found in this organization');
+
+      if (!requestDoc.tracking) {
+        requestDoc.tracking = {
+          isLocationSharingActive: false,
+          locationPermissionState: body.permissionState,
+          stoppedAt: new Date(),
+          stopReason:
+            body.permissionState === 'denied'
+              ? 'Browser location permission denied'
+              : 'Device GPS unavailable',
+        };
+      } else {
+        requestDoc.tracking.isLocationSharingActive = false;
+        requestDoc.tracking.locationPermissionState = body.permissionState;
+        requestDoc.tracking.stoppedAt = new Date();
+        requestDoc.tracking.stopReason =
+          body.permissionState === 'denied'
+            ? 'Browser location permission denied'
+            : 'Device GPS unavailable';
+      }
+      await requestDoc.save();
+
+      await logAuditEvent({
+        organizationId: ngoOrgId,
+        actorId: userId,
+        action:
+          body.permissionState === 'denied' ? 'LOCATION_PERMISSION_DENIED' : 'LOCATION_UNAVAILABLE',
+        entityType: 'CommunityRequest',
+        entityId: requestDoc._id.toString(),
+      });
 
       res.json({ success: true, data: { ...requestDoc.toObject(), id: requestDoc._id } });
     } catch (error) {

@@ -90,11 +90,21 @@ export default function CollectionTrackingPage() {
       collection.status
     );
 
+  const reportPermissionState = async (permissionState: 'denied' | 'unavailable') => {
+    try {
+      await api.post(`/v1/community/ngo/requests/${id}/location/state`, { permissionState });
+      await loadCollection();
+    } catch {
+      // Non-blocking fallback
+    }
+  };
+
   const startLocationSharing = () => {
     setError(null);
     setGeoMessage(null);
     if (!navigator.geolocation) {
       setGeoMessage('Browser geolocation is unavailable on this device. Use manual stage updates below.');
+      reportPermissionState('unavailable');
       return;
     }
 
@@ -112,7 +122,7 @@ export default function CollectionTrackingPage() {
           permissionState: 'granted',
         });
         setSharingLocally(true);
-        setGeoMessage('Live location shared with the restaurant (automatically stops upon completion or cancellation).');
+        setGeoMessage('Live GPS sharing is active. The restaurant can now see your pickup location updates.');
         await loadCollection();
       } catch (err: any) {
         setError(err.message || 'Failed to send location update');
@@ -122,20 +132,36 @@ export default function CollectionTrackingPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         sendCoords(pos, true);
-        watchIdRef.current = navigator.geolocation.watchPosition((p) => sendCoords(p, false), () => {}, {
-          enableHighAccuracy: true,
-          maximumAge: 15000,
-          timeout: 15000,
-        });
+        if (watchIdRef.current !== null) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+        }
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          (p) => sendCoords(p, false),
+          (watchErr) => {
+            if (watchErr.code === 1) {
+              setSharingLocally(false);
+              setGeoMessage('Location permission was revoked. Use manual stage updates below.');
+              reportPermissionState('denied');
+            }
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 15000,
+            timeout: 15000,
+          }
+        );
       },
       (geoErr) => {
         setSharingLocally(false);
+        const state = geoErr.code === 1 ? 'denied' : 'unavailable';
+        reportPermissionState(state);
         setGeoMessage(
           geoErr.code === 1
             ? 'Location permission was denied. You can still update your pickup stage manually below.'
             : 'Unable to acquire GPS fix right now. Use manual stage updates below.'
         );
-      }
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
     );
   };
 
@@ -230,9 +256,24 @@ export default function CollectionTrackingPage() {
             <strong>{collection.approvedQuantity || collection.requestedQuantity} {collection.unit}</strong>
           </p>
         </div>
-        <Badge variant={['collected', 'completed'].includes(collection.status) ? 'success' : 'warning'}>
-          {collection.status.replace(/_/g, ' ').toUpperCase()}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={['collected', 'completed'].includes(collection.status) ? 'success' : 'warning'}>
+            Stage: {collection.status.replace(/_/g, ' ').toUpperCase()}
+          </Badge>
+          <Badge variant={collection.tracking?.isLocationSharingActive ? 'success' : 'neutral'}>
+            {collection.tracking?.isLocationSharingActive
+              ? collection.locationFreshness === 'stale'
+                ? 'GPS: Stale (>10m)'
+                : 'GPS: Sharing Active'
+              : collection.tracking?.locationPermissionState === 'denied'
+              ? 'GPS: Permission Denied'
+              : collection.tracking?.locationPermissionState === 'unavailable'
+              ? 'GPS: Unavailable'
+              : collection.tracking?.stoppedAt
+              ? 'GPS: Sharing Stopped'
+              : 'GPS: Not Shared (Manual Stage)'}
+          </Badge>
+        </div>
       </div>
 
       {error && <Alert variant="danger">{error}</Alert>}
@@ -295,7 +336,7 @@ export default function CollectionTrackingPage() {
           <CardHeader><CardTitle>NGO Pickup &amp; Location Controls</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <p className="text-xs text-gray-600">
-              Location permission is used only while you actively share pickup progress so the restaurant knows when you are approaching. Sharing stops automatically on completion or cancellation.
+              Clicking <strong>Start Live Location Sharing</strong> requests browser GPS permission so the restaurant participating in this pickup can see your live location. Sharing stops automatically upon completion or cancellation.
             </p>
             {collection.pickupInstructions && (
               <div className="p-2.5 rounded-lg bg-forest-50 border border-forest-200 text-xs text-forest-900">
@@ -305,12 +346,17 @@ export default function CollectionTrackingPage() {
             <div className="flex flex-wrap items-center gap-2">
               {!collection.tracking?.isLocationSharingActive && !sharingLocally ? (
                 <Button size="sm" onClick={startLocationSharing}>
-                  <Radio className="w-4 h-4 mr-1.5" /> Start Location Sharing
+                  <Radio className="w-4 h-4 mr-1.5" /> Start Live Location Sharing
                 </Button>
               ) : (
-                <Button size="sm" variant="danger" onClick={stopLocationSharing}>
-                  <Square className="w-3.5 h-3.5 mr-1.5" /> Stop Location Sharing
-                </Button>
+                <>
+                  <Button size="sm" variant="outline" onClick={startLocationSharing}>
+                    <Radio className="w-4 h-4 mr-1.5" /> Refresh GPS Now
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={stopLocationSharing}>
+                    <Square className="w-3.5 h-3.5 mr-1.5" /> Stop Sharing
+                  </Button>
+                </>
               )}
             </div>
 

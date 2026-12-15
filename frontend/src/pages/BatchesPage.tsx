@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   Boxes, 
   Plus, 
@@ -21,9 +22,11 @@ import { Alert } from '../components/ui/Alert';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { InventoryBatch, Ingredient } from '../lib/types';
+import { StockWorkflowCards } from '../components/inventory/StockWorkflowCards';
 
 export default function BatchesPage() {
   const { activeOrg } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [batches, setBatches] = useState<InventoryBatch[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +79,14 @@ export default function BatchesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const canManage = activeOrg?.role === 'owner' || activeOrg?.role === 'admin' || activeOrg?.role === 'manager';
+
+  useEffect(() => {
+    if (searchParams.get('action') === 'receive') {
+      setIsReceiveModalOpen(true);
+      searchParams.delete('action');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const fetchData = async () => {
     if (!activeOrg) return;
@@ -285,24 +296,11 @@ export default function BatchesPage() {
       </div>
 
       {/* Quick Workflow Guide */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-          <span className="font-semibold text-charcoal-900 block">Add Ingredient</span>
-          <span className="text-charcoal-500">Create the ingredient record in your catalogue.</span>
-        </div>
-        <div className="p-2.5 rounded-lg bg-forest-50/70 border border-forest-200">
-          <span className="font-semibold text-forest-900 block">Receive Stock Batch</span>
-          <span className="text-forest-800">Record an actual delivery of that ingredient.</span>
-        </div>
-        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-          <span className="font-semibold text-charcoal-900 block">Inventory</span>
-          <span className="text-charcoal-500">View currently recorded stock and batch lots.</span>
-        </div>
-        <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-          <span className="font-semibold text-charcoal-900 block">Count Stock</span>
-          <span className="text-charcoal-500">Physically count stock and record actual quantities.</span>
-        </div>
-      </div>
+      <StockWorkflowCards
+        activeCard={isReceiveModalOpen ? 'receive-batch' : 'inventory'}
+        canManageIngredients={canManage}
+        onReceiveBatch={() => setIsReceiveModalOpen(true)}
+      />
 
       {/* Filter Bar */}
       <Card className="p-4 space-y-3">
