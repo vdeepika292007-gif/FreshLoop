@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
-import { Info, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { NgoSidebar } from './NgoSidebar';
 import { Navbar } from './Navbar';
 import { Breadcrumb } from '../ui/Breadcrumb';
@@ -23,8 +23,6 @@ export const NgoLayout: React.FC = () => {
   const isNgo = activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org';
   if (!isNgo) return <Navigate to="/app/dashboard" replace />;
 
-  const isDemo = activeOrg?.name?.includes('[Sample');
-
   return (
     <div className="min-h-screen flex bg-[#F7F8FA] text-charcoal-800">
       <NgoSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
@@ -38,15 +36,6 @@ export const NgoLayout: React.FC = () => {
           onSelectOrg={switchOrganization}
           onLogout={logout}
         />
-
-        {isDemo && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex items-center gap-2 text-xs text-amber-950">
-            <Info className="w-4 h-4 text-amber-700 shrink-0" />
-            <span>
-              <strong>Demo NGO Portal (Sample Data):</strong> Viewing synthetic records for <strong>{activeOrg?.name}</strong>.
-            </span>
-          </div>
-        )}
 
         {activeOrg?.verificationStatus !== 'verified' && (
           <div className="bg-amber-100 border-b border-amber-300 px-4 sm:px-6 py-2.5 flex items-center gap-2 text-xs text-amber-950">

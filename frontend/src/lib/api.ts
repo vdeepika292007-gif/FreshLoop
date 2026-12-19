@@ -101,3 +101,40 @@ export const api = {
     apiRequest<T>(url, { ...options, method: 'PATCH', body: data ? JSON.stringify(data) : undefined }),
   delete: <T>(url: string, options?: RequestInit) => apiRequest<T>(url, { ...options, method: 'DELETE' }),
 };
+
+export async function downloadAuthorizedFile(endpoint: string, fallbackFilename: string): Promise<void> {
+  const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const headers = new Headers();
+  const currentOrgId = getActiveOrganizationId();
+  if (currentOrgId) {
+    headers.set('X-Organization-Id', currentOrgId);
+  }
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    let errorMsg = `Download failed (HTTP ${response.status})`;
+    try {
+      const body = await response.json();
+      errorMsg = body?.error?.message || body?.message || errorMsg;
+    } catch {
+      // Non-JSON error response
+    }
+    throw new ApiError(errorMsg, response.status);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = fallbackFilename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(objectUrl);
+}

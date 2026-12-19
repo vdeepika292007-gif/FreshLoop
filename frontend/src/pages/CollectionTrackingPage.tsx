@@ -7,47 +7,29 @@ import { Input } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 import { Alert } from '../components/ui/Alert';
 import { CollectionMap } from '../components/community/CollectionMap';
-import { CollectionTimeline } from '../components/community/CollectionTimeline';
+import { CollectionTimeline, COLLECTION_STAGE_INDEX } from '../components/community/CollectionTimeline';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 
-const JOURNEY_STAGES = [
-  { key: 'published', label: 'Surplus Published' },
-  { key: 'notified', label: 'NGOs Notified' },
-  { key: 'requested', label: 'NGO Request Received' },
-  { key: 'approved', label: 'Restaurant Approved' },
-  { key: 'pickup_scheduled', label: 'Pickup Scheduled' },
-  { key: 'ngo_preparing', label: 'NGO Preparing' },
-  { key: 'en_route', label: 'NGO En Route' },
-  { key: 'arrived', label: 'NGO Arrived' },
-  { key: 'handover_in_progress', label: 'Handover in Progress' },
-  { key: 'collected', label: 'Collected' },
-  { key: 'completed', label: 'Completed' },
-];
-
-const STAGE_INDEX: Record<string, number> = {
-  requested: 2,
-  under_review: 2,
-  approved: 3,
-  pickup_scheduled: 4,
-  ngo_preparing: 5,
-  en_route: 6,
-  arrived: 7,
-  handover_in_progress: 8,
-  collected: 9,
-  partially_collected: 9,
-  completed: 10,
-};
+const ACTIVE_STAGE_ORDER = [
+  'approved',
+  'pickup_scheduled',
+  'ngo_preparing',
+  'en_route',
+  'arrived',
+  'handover_in_progress',
+] as const;
 
 export default function CollectionTrackingPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { activeOrg } = useAuth();
+  const { activeOrg, login } = useAuth();
   const tz = activeOrg?.timezone || 'Asia/Kolkata';
   const isNgo = activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org';
 
   const [collection, setCollection] = useState<any | null>(null);
+  const [sessionMismatch, setSessionMismatch] = useState(false);
   const [fallbackPickups, setFallbackPickups] = useState<Array<{ id: string; foodName: string; status: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +37,8 @@ export default function CollectionTrackingPage() {
   const [collectedQty, setCollectedQty] = useState('');
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
   const [sharingLocally, setSharingLocally] = useState(false);
+  const [isUpdatingStage, setIsUpdatingStage] = useState(false);
+  const [isConfirmingHandover, setIsConfirmingHandover] = useState(false);
   const watchIdRef = useRef<number | null>(null);
   const lastSentAtRef = useRef<number>(0);
 
@@ -63,13 +47,23 @@ export default function CollectionTrackingPage() {
     setError(null);
     try {
       const res = await api.get<{ data: any }>(`/v1/community/collections/${id}`);
+      setSessionMismatch(false);
       setCollection(res.data);
       if (!collectedQty) {
         setCollectedQty(String(res.data.approvedQuantity || res.data.requestedQuantity || ''));
       }
     } catch (err: any) {
       setCollection(null);
-      setError(err.message || 'Failed to load collection tracking');
+      const msg = err.message || 'Failed to load collection tracking';
+      if (err.statusCode === 403 || msg.toLowerCase().includes('not an active member')) {
+        setSessionMismatch(true);
+        setError(
+          'Your browser login session changed in another tab (browser tabs share one session cookie). Click below to restore this portal, or open Restaurant & NGO in separate Incognito/browser windows.'
+        );
+      } else {
+        setSessionMismatch(false);
+        setError(msg);
+      }
       if (activeOrg?.name?.includes('[Sample')) {
         try {
           if (isNgo) {
@@ -208,19 +202,25 @@ export default function CollectionTrackingPage() {
   };
 
   const handleStageUpdate = async (stage: string) => {
+    if (isUpdatingStage) return;
     setError(null);
+    setIsUpdatingStage(true);
     try {
       await api.patch(`/v1/community/ngo/requests/${id}/stage`, { stage });
       setSuccess(`Updated stage to ${stage.replace(/_/g, ' ')}.`);
       await loadCollection();
     } catch (err: any) {
       setError(err.message || 'Failed to update stage');
+    } finally {
+      setIsUpdatingStage(false);
     }
   };
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isConfirmingHandover) return;
     setError(null);
+    setIsConfirmingHandover(true);
     try {
       const endpoint = isNgo
         ? `/v1/community/ngo/requests/${id}/confirm-receipt`
@@ -231,10 +231,12 @@ export default function CollectionTrackingPage() {
         watchIdRef.current = null;
       }
       setSharingLocally(false);
-      setSuccess(isNgo ? 'Receipt confirmed!' : 'Handover confirmed!');
+      setSuccess(isNgo ? 'Receipt confirmed! Collection status updated.' : 'Handover confirmed! Collection status updated.');
       await loadCollection();
     } catch (err: any) {
       setError(err.message || 'Failed to confirm handover');
+    } finally {
+      setIsConfirmingHandover(false);
     }
   };
 
@@ -249,9 +251,25 @@ export default function CollectionTrackingPage() {
           <ArrowLeft className="w-3.5 h-3.5" /> Back to {isNgo ? 'Pickups' : 'Community Connect'}
         </Link>
         <Alert variant="danger">
-          {error || 'Collection transaction not found or access denied'}. Please select an active pickup from{' '}
-          {isNgo ? 'Scheduled Pickups' : 'Community Connect'}.
+          {error || 'Collection transaction not found or access denied'}.
         </Alert>
+        {sessionMismatch && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={async () => {
+                const res = await api.post<{ user: any; organizations: any[] }>('/v1/auth/demo-login', {
+                  persona: isNgo ? 'ngo_verified' : 'restaurant_owner',
+                });
+                login(res.user, res.organizations);
+                navigate(isNgo ? `/ngo/collections/${id}` : `/app/community/collections/${id}`);
+              }}
+            >
+              Restore {isNgo ? 'Hope Community Kitchen (NGO)' : 'Green Valley Bistro (Restaurant)'} Session
+            </Button>
+          </div>
+        )}
         {fallbackPickups.length > 0 && (
           <Card>
             <CardHeader>
@@ -275,17 +293,23 @@ export default function CollectionTrackingPage() {
     );
   }
 
-  const activeIdx = STAGE_INDEX[collection.status] ?? 2;
+  const activeIdx = COLLECTION_STAGE_INDEX[collection.status] ?? 2;
   const stageTimestamps: Record<number, string | undefined> = {
     0: collection.listing?.publishedAt || collection.createdAt,
     1: collection.listing?.publishedAt || collection.createdAt,
   };
   for (const ev of collection.auditTrail || []) {
-    const idx = STAGE_INDEX[ev.status];
+    const idx = COLLECTION_STAGE_INDEX[ev.status];
     if (typeof idx === 'number' && !stageTimestamps[idx]) {
       stageTimestamps[idx] = ev.at;
     }
   }
+
+  const isCompletedCollection = ['collected', 'partially_collected', 'completed'].includes(collection.status);
+  const canConfirmHandover =
+    (isActiveStage || ['collected', 'partially_collected'].includes(collection.status)) &&
+    ((isNgo && !collection.ngoReceiptConfirmed) || (!isNgo && !collection.restaurantHandoverConfirmed));
+  const currentActiveOrderIdx = ACTIVE_STAGE_ORDER.indexOf(collection.status);
 
   const approvedQty = Number(collection.approvedQuantity || collection.requestedQuantity || 0);
   const actualCollected = Number(collection.collectedQuantity || 0);
@@ -343,7 +367,83 @@ export default function CollectionTrackingPage() {
       {success && <Alert variant="success">{success}</Alert>}
       {geoMessage && <Alert variant="info">{geoMessage}</Alert>}
 
-      {/* 11-Stage Connected Collection Journey */}
+      {/* TOP: Swiggy/Zomato-Style Live Status, ETA & Distance Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="p-3.5 rounded-xl bg-white border border-gray-200 shadow-2xs">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-gray-500 block">Collection Status</span>
+          <span className="text-sm font-bold text-charcoal-900 mt-1 block">
+            {collection.status.replace(/_/g, ' ').toUpperCase()}
+          </span>
+          <span className="text-[11px] text-gray-500 block mt-0.5">{handoverStatusLabel}</span>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white border border-gray-200 shadow-2xs">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-gray-500 block">Estimated Arrival</span>
+          <span className="text-sm font-bold text-forest-800 mt-1 block">
+            {collection.tracking?.isLocationSharingActive
+              ? collection.routeInfo?.available && collection.routeInfo.estimatedMinutes != null
+                ? `~${collection.routeInfo.estimatedMinutes} min (approx.)`
+                : 'ETA unavailable'
+              : collection.demoTracking?.enabled
+              ? `~${collection.demoTracking.waypoints?.[0]?.estimatedMinutes ?? 7} min (simulated)`
+              : 'Waiting for GPS'}
+          </span>
+          <span className="text-[11px] text-gray-500 block mt-0.5">
+            {collection.tracking?.isLocationSharingActive
+              ? 'Real GPS Mode'
+              : collection.demoTracking?.enabled
+              ? 'DEMO SIMULATION'
+              : 'Manual Stage Mode'}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white border border-gray-200 shadow-2xs">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-gray-500 block">Distance Remaining</span>
+          <span className="text-sm font-bold text-charcoal-900 mt-1 block">
+            {collection.tracking?.isLocationSharingActive
+              ? collection.routeInfo?.available && collection.routeInfo.distanceKm != null
+                ? `${collection.routeInfo.distanceKm} km (road)`
+                : typeof collection.tracking.distanceToRestaurantKm === 'number'
+                ? `~${collection.tracking.distanceToRestaurantKm} km (straight-line)`
+                : 'Calculating...'
+              : collection.demoTracking?.enabled
+              ? `${collection.demoTracking.waypoints?.[0]?.distanceRemainingKm ?? 1.92} km (simulated)`
+              : 'Not shared'}
+          </span>
+          <span className="text-[11px] text-gray-500 block mt-0.5">
+            {collection.listing?.pickupLocation?.area || collection.listing?.pickupLocation?.city || 'Pickup point'}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white border border-gray-200 shadow-2xs">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-gray-500 block">Last Updated</span>
+          <span className="text-sm font-bold text-charcoal-900 mt-1 block">
+            {collection.tracking?.latestLocation?.updatedAt
+              ? formatDateTime(collection.tracking.latestLocation.updatedAt, tz)
+              : formatDateTime(collection.updatedAt || collection.createdAt, tz)}
+          </span>
+          <span className="text-[11px] text-gray-500 block mt-0.5">
+            {collection.restaurantName} &rarr; {collection.ngoName}
+          </span>
+        </div>
+      </div>
+
+      {/* CENTRE: Large Interactive Mapbox Geographical Map */}
+      <CollectionMap
+        restaurantName={collection.restaurantName}
+        pickupLocation={collection.listing?.pickupLocation}
+        ngoName={collection.ngoName}
+        ngoDestination={collection.ngoDestination}
+        locationFreshness={collection.locationFreshness}
+        demoTracking={collection.demoTracking}
+        routeInfo={collection.routeInfo}
+        tracking={collection.tracking}
+        currentStatus={collection.status}
+        timeZone={tz}
+        mapboxToken={collection.mapboxPublicToken}
+      />
+
+      {/* BOTTOM: 11-Stage Connected Collection Journey & Handover Summary */}
       <Card>
         <CardHeader><CardTitle>Live Collection Journey</CardTitle></CardHeader>
         <CardContent className="space-y-4">
@@ -377,22 +477,14 @@ export default function CollectionTrackingPage() {
               <span className="font-semibold text-charcoal-900">{handoverStatusLabel}</span>
             </div>
           </div>
+          {collection.listing && (
+            <div className="text-[11px] text-gray-600 pt-1">
+              Listing Totals: Original <strong>{collection.listing.quantityAvailable} {collection.unit}</strong> &bull; Remaining on Listing{' '}
+              <strong>{collection.listing.quantityRemaining} {collection.unit}</strong>
+            </div>
+          )}
         </CardContent>
       </Card>
-
-      {/* Live Map & Coordinates */}
-      <CollectionMap
-        restaurantName={collection.restaurantName}
-        pickupLocation={collection.listing?.pickupLocation}
-        ngoName={collection.ngoName}
-        ngoDestination={collection.ngoDestination}
-        locationFreshness={collection.locationFreshness}
-        demoTracking={collection.demoTracking}
-        routeInfo={collection.routeInfo}
-        tracking={collection.tracking}
-        currentStatus={collection.status}
-        timeZone={tz}
-      />
 
       {/* NGO Live Tracking & Stage Controls */}
       {isNgo && isActiveStage && (
@@ -425,16 +517,36 @@ export default function CollectionTrackingPage() {
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
-              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('ngo_preparing')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isUpdatingStage || currentActiveOrderIdx >= ACTIVE_STAGE_ORDER.indexOf('ngo_preparing')}
+                onClick={() => handleStageUpdate('ngo_preparing')}
+              >
                 Preparing for Pickup
               </Button>
-              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('en_route')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isUpdatingStage || currentActiveOrderIdx >= ACTIVE_STAGE_ORDER.indexOf('en_route')}
+                onClick={() => handleStageUpdate('en_route')}
+              >
                 <MapPin className="w-3.5 h-3.5 mr-1" /> En Route
               </Button>
-              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('arrived')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isUpdatingStage || currentActiveOrderIdx >= ACTIVE_STAGE_ORDER.indexOf('arrived')}
+                onClick={() => handleStageUpdate('arrived')}
+              >
                 Arrived at Restaurant
               </Button>
-              <Button size="sm" variant="outline" onClick={() => handleStageUpdate('handover_in_progress')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isUpdatingStage || currentActiveOrderIdx >= ACTIVE_STAGE_ORDER.indexOf('handover_in_progress')}
+                onClick={() => handleStageUpdate('handover_in_progress')}
+              >
                 Handover in Progress
               </Button>
             </div>
@@ -443,8 +555,7 @@ export default function CollectionTrackingPage() {
       )}
 
       {/* Handover / Receipt Confirmation */}
-      {isActiveStage &&
-        ((isNgo && !collection.ngoReceiptConfirmed) || (!isNgo && !collection.restaurantHandoverConfirmed)) && (
+      {canConfirmHandover && (
           <Card className="border-forest-200">
             <CardHeader>
               <CardTitle>{isNgo ? 'Confirm Food Receipt' : 'Confirm Food Handover'}</CardTitle>
@@ -461,7 +572,7 @@ export default function CollectionTrackingPage() {
                   value={collectedQty}
                   onChange={(e) => setCollectedQty(e.target.value)}
                 />
-                <Button type="submit" size="sm">
+                <Button type="submit" size="sm" isLoading={isConfirmingHandover} disabled={isConfirmingHandover}>
                   <CheckCircle2 className="w-4 h-4 mr-1.5" />
                   {isNgo ? 'Confirm Receipt' : 'Confirm Handover'}
                 </Button>
@@ -469,6 +580,19 @@ export default function CollectionTrackingPage() {
             </CardContent>
           </Card>
         )}
+
+      {isCompletedCollection && (
+        <Alert
+          variant="success"
+          title={
+            collection.status === 'partially_collected'
+              ? 'Partial Collection Completed'
+              : 'Collection Handover Completed'
+          }
+        >
+          {actualCollected} {collection.unit} recorded as collected. {handoverStatusLabel}.
+        </Alert>
+      )}
 
       {/* Audit Timeline */}
       <Card>

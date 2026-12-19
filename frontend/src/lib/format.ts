@@ -63,3 +63,44 @@ export function formatDateTime(date: string | Date | null | undefined, timeZone 
     return parsed.toLocaleString('en-IN');
   }
 }
+
+export function getMovementSign(movement: {
+  type: string;
+  reason?: string;
+  direction?: string;
+}): '+' | '-' {
+  if (movement.type === 'receive' || movement.type === 'return') return '+';
+  if (movement.type === 'use' || movement.type === 'waste') return '-';
+  if (movement.type === 'adjust' || movement.type === 'transfer') {
+    if (movement.direction === 'increase') return '+';
+    if (movement.direction === 'decrease') return '-';
+    const reason = (movement.reason || '').trim();
+    if (
+      reason.startsWith('[INCREASE]') ||
+      reason.includes('(+') ||
+      reason.startsWith('[IN]')
+    ) {
+      return '+';
+    }
+    if (
+      reason.startsWith('[DECREASE]') ||
+      reason.includes('(-') ||
+      reason.startsWith('[OUT]')
+    ) {
+      return '-';
+    }
+    return movement.type === 'adjust' ? '+' : '-';
+  }
+  return '-';
+}
+
+export function formatMovementSignedQuantity(movement: {
+  type: string;
+  quantity: number;
+  unit?: string;
+  reason?: string;
+  direction?: string;
+}): string {
+  const sign = getMovementSign(movement);
+  return `${sign}${movement.quantity}${movement.unit ? ` ${movement.unit}` : ''}`;
+}

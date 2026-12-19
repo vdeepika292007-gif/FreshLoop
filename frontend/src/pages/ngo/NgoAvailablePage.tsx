@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Clock, Utensils, Eye } from 'lucide-react';
+import { MapPin, Clock, Utensils, Eye, Navigation } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -11,6 +11,7 @@ import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { WorkflowStepper } from '../../components/ui/WorkflowStepper';
+import { CollectionMap } from '../../components/community/CollectionMap';
 import { useAuth } from '../../features/auth/AuthContext';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -33,6 +34,21 @@ export default function NgoAvailablePage() {
   const [ngoNotes, setNgoNotes] = useState('');
   const [confirmStep, setConfirmStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [demoMapPreview, setDemoMapPreview] = useState<any | null>(null);
+  const [loadingMapPreview, setLoadingMapPreview] = useState(false);
+
+  const openDemoMapPreview = async (listingId: string) => {
+    setLoadingMapPreview(true);
+    setError(null);
+    try {
+      const res = await api.get<{ data: any }>(`/v1/community/demo-map-preview/${listingId}`);
+      setDemoMapPreview(res.data);
+    } catch (err: any) {
+      setError(err.message || 'Unable to load demo map preview');
+    } finally {
+      setLoadingMapPreview(false);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -125,21 +141,36 @@ export default function NgoAvailablePage() {
               <CardContent className="p-5 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-bold text-charcoal-900">{l.foodName}</h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="text-base font-bold text-charcoal-900">{l.foodName}</h3>
+                      {l.dietaryType && (
+                        <Badge variant={l.dietaryType === 'veg' || l.dietaryType === 'vegan' ? 'success' : 'warning'}>
+                          {l.dietaryType.replace('_', '-').toUpperCase()}
+                        </Badge>
+                      )}
+                    </div>
                     <p className="text-gray-600 font-medium">{l.restaurantName}</p>
                   </div>
                   <Badge variant="success">{l.quantityRemaining} {l.unit} left</Badge>
                 </div>
+                {l.description && <p className="text-gray-700">{l.description}</p>}
                 <div className="flex flex-wrap gap-2 text-gray-600">
                   <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {l.pickupLocation?.area ? `${l.pickupLocation.area}, ` : ''}{l.pickupLocation?.city}</span>
                   {l.distanceKm !== null && <Badge variant="neutral">{l.distanceKm} km away</Badge>}
                 </div>
-                <div className="text-gray-500 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Collect by: {formatDateTime(l.availableUntil, tz)}</span>
+                <div className="text-gray-500 flex flex-wrap items-center gap-3">
+                  {l.preparedAt && <span>Prepared: {formatDateTime(l.preparedAt, tz)}</span>}
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    Collect by: {formatDateTime(l.availableUntil, tz)}
+                  </span>
                 </div>
-                <div className="p-2.5 rounded bg-gray-50 border border-gray-200 text-gray-700">
-                  <strong>Storage:</strong> {l.storageInfo}
+                <div className="p-2.5 rounded bg-gray-50 border border-gray-200 text-gray-700 space-y-1">
+                  <div><strong>Storage:</strong> {l.storageInfo}</div>
+                  {l.allergens && <div><strong>Allergens:</strong> {l.allergens}</div>}
+                  {l.packaging && <div><strong>Packaging:</strong> {l.packaging}</div>}
+                  {l.collectionInstructions && <div><strong>Pickup Instructions:</strong> {l.collectionInstructions}</div>}
+                  {l.qualityNotes && <div><strong>Quality Notes:</strong> {l.qualityNotes}</div>}
                 </div>
                 {l.activeRequest ? (
                   <div className="space-y-2 pt-1">
@@ -161,18 +192,32 @@ export default function NgoAvailablePage() {
                     </Link>
                   </div>
                 ) : (
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    disabled={activeOrg?.verificationStatus !== 'verified'}
-                    onClick={() => {
-                      setSelected(l);
-                      setRequestedQuantity(String(l.quantityRemaining));
-                      setConfirmStep(false);
-                    }}
-                  >
-                    {activeOrg?.verificationStatus === 'verified' ? 'Accept / Request This Food' : 'Verification Required to Request'}
-                  </Button>
+                  <div className="space-y-2">
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      disabled={activeOrg?.verificationStatus !== 'verified'}
+                      onClick={() => {
+                        setSelected(l);
+                        setRequestedQuantity(String(l.quantityRemaining));
+                        setConfirmStep(false);
+                      }}
+                    >
+                      {activeOrg?.verificationStatus === 'verified' ? 'Accept / Request This Food' : 'Verification Required to Request'}
+                    </Button>
+                    {(activeOrg?.name?.includes('[Sample') || activeOrg?.slug?.includes('demo') || l.restaurantName?.includes('[Sample')) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full"
+                        disabled={loadingMapPreview}
+                        onClick={() => openDemoMapPreview(l._id || l.id)}
+                      >
+                        <Navigation className="w-3.5 h-3.5 mr-1.5 text-forest-700" />
+                        Live Map (Demo)
+                      </Button>
+                    )}
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -248,6 +293,26 @@ export default function NgoAvailablePage() {
             </div>
           )}
         </div>
+      </Modal>
+
+      {/* Instant Demo Mapbox Preview Modal */}
+      <Modal
+        isOpen={Boolean(demoMapPreview)}
+        onClose={() => setDemoMapPreview(null)}
+        title={`Live Pickup Route Preview: ${demoMapPreview?.foodName || ''}`}
+        size="xl"
+      >
+        {demoMapPreview && (
+          <CollectionMap
+            restaurantName={demoMapPreview.restaurantName}
+            ngoName={demoMapPreview.ngoName}
+            pickupLocation={demoMapPreview.pickupLocation}
+            routeInfo={demoMapPreview.routeInfo}
+            mapboxToken={demoMapPreview.mapboxPublicToken}
+            demoTracking={demoMapPreview.demoTracking}
+            currentStatus="en_route"
+          />
+        )}
       </Modal>
     </div>
   );

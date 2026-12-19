@@ -150,6 +150,16 @@ branchRouter.patch(
         throw new NotFoundError('Branch not found');
       }
 
+      if (data.isActive === false) {
+        if (branch.isDefault) {
+          throw new BadRequestError('Cannot deactivate the default branch. Set another branch as default first.');
+        }
+        const activeCount = await BranchModel.countDocuments({ organizationId: orgId, isActive: true });
+        if (activeCount <= 1 && branch.isActive) {
+          throw new BadRequestError('Cannot deactivate the last active branch in the organization.');
+        }
+      }
+
       if (data.isDefault) {
         await BranchModel.updateMany({ organizationId: orgId }, { isDefault: false }).exec();
       }

@@ -18,8 +18,9 @@ supplierRouter.use(requireAuth, requireOrgMember);
 const createSupplierSchema = z.object({
   name: z.string().min(2, 'Supplier name is required').trim(),
   contactName: z.string().trim().optional(),
-  email: z.string().email().optional().or(z.literal('')),
+  email: z.string().email('Please enter a valid email address').optional().or(z.literal('')),
   phone: z.string().trim().optional(),
+  address: z.string().trim().optional(),
   category: z.string().trim().optional(),
   leadTimeDays: z.number().min(0).max(90).optional(),
   notes: z.string().trim().optional(),
@@ -48,6 +49,7 @@ supplierRouter.get('/', async (req: Request, res: Response, next: NextFunction) 
         contactName: s.contactName,
         email: s.email,
         phone: s.phone,
+        address: s.address || '',
         category: s.category,
         leadTimeDays: s.leadTimeDays ?? 1,
         notes: s.notes,
@@ -84,6 +86,7 @@ supplierRouter.post(
         contactName: data.contactName || '',
         email: data.email || '',
         phone: data.phone || '',
+        address: data.address || '',
         category: data.category || 'General',
         leadTimeDays: data.leadTimeDays ?? 1,
         notes: data.notes || '',
@@ -109,6 +112,7 @@ supplierRouter.post(
           contactName: supplier.contactName,
           email: supplier.email,
           phone: supplier.phone,
+          address: supplier.address || '',
           category: supplier.category,
           leadTimeDays: supplier.leadTimeDays,
           notes: supplier.notes,
@@ -284,12 +288,66 @@ supplierRouter.patch(
           contactName: supplier.contactName,
           email: supplier.email,
           phone: supplier.phone,
+          address: supplier.address || '',
           category: supplier.category,
           leadTimeDays: supplier.leadTimeDays,
           notes: supplier.notes,
           isActive: supplier.isActive,
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// 4. Safe Delete / Deactivate supplier (preserves historical purchase references)
+supplierRouter.delete(
+  '/:id',
+  requireRole(['owner', 'admin', 'manager']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new BadRequestError('Invalid supplier ID');
+      }
+      const orgId = req.organization!._id;
+      const supplier = await SupplierModel.findOne({ _id: id, organizationId: orgId }).exec();
+      if (!supplier) {
+        throw new NotFoundError('Supplier not found');
+      }
+
+      const hasPurchases = await PurchaseModel.exists({ organizationId: orgId, supplierId: supplier._id });
+      if (hasPurchases) {
+        supplier.isActive = false;
+        await supplier.save();
+        await logAuditEvent({
+          organizationId: orgId,
+          actorId: req.user!._id,
+          action: 'SUPPLIER_DEACTIVATED',
+          entityType: 'Supplier',
+          entityId: supplier._id.toString(),
+          metadata: { reason: 'Referenced by historical purchases' },
+        });
+        res.json({
+          success: true,
+          deactivated: true,
+          message: 'Supplier has historical purchases and was deactivated instead of deleted.',
+        });
+        return;
+      }
+
+      await SupplierModel.deleteOne({ _id: supplier._id, organizationId: orgId }).exec();
+      await logAuditEvent({
+        organizationId: orgId,
+        actorId: req.user!._id,
+        action: 'SUPPLIER_DELETED',
+        entityType: 'Supplier',
+        entityId: supplier._id.toString(),
+        metadata: { name: supplier.name },
+      });
+
+      res.json({ success: true, deleted: true, message: 'Supplier deleted successfully.' });
     } catch (error) {
       next(error);
     }

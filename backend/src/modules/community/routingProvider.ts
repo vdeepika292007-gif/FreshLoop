@@ -103,9 +103,89 @@ class OsrmRoutingProvider implements RoutingProvider {
   }
 }
 
+export class MapboxRoutingProvider implements RoutingProvider {
+  readonly name = 'mapbox';
+  private readonly accessToken: string;
+
+  constructor(accessToken: string) {
+    this.accessToken = accessToken.trim();
+  }
+
+  async estimateRoute(from: LatLng, to: LatLng): Promise<RouteEstimate> {
+    const straightLineKm = haversineDistanceKm(from, to);
+    if (!this.accessToken) {
+      return {
+        provider: this.name,
+        available: false,
+        distanceKm: straightLineKm,
+        estimatedMinutes: null,
+        isApproximate: true,
+        trafficAware: false,
+        unavailableReason: 'Mapbox access token is not configured.',
+      };
+    }
+
+    try {
+      const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${from.lng},${from.lat};${to.lng},${to.lat}?geometries=geojson&overview=full&access_token=${encodeURIComponent(this.accessToken)}`;
+      const response = await axios.get(url, { timeout: 4500 });
+      const route = response.data?.routes?.[0];
+      if (!route || typeof route.distance !== 'number' || typeof route.duration !== 'number') {
+        return {
+          provider: this.name,
+          available: false,
+          distanceKm: straightLineKm,
+          estimatedMinutes: null,
+          isApproximate: true,
+          trafficAware: false,
+          unavailableReason: 'No drivable route returned by Mapbox Directions API.',
+        };
+      }
+
+      const coords: Array<[number, number]> = Array.isArray(route.geometry?.coordinates)
+        ? route.geometry.coordinates.map((pt: [number, number]) => [pt[1], pt[0]])
+        : [];
+
+      return {
+        provider: this.name,
+        available: true,
+        distanceKm: Number((route.distance / 1000).toFixed(2)),
+        estimatedMinutes: Math.max(1, Math.round(route.duration / 60)),
+        isApproximate: true,
+        trafficAware: false,
+        polyline: coords.length > 1 ? coords : undefined,
+      };
+    } catch {
+      return {
+        provider: this.name,
+        available: false,
+        distanceKm: straightLineKm,
+        estimatedMinutes: null,
+        isApproximate: true,
+        trafficAware: false,
+        unavailableReason: 'Mapbox Directions API request failed or was unreachable. Showing straight-line distance only.',
+      };
+    }
+  }
+}
+
+export function getPublicMapboxToken(): string | null {
+  const token = (process.env.MAPBOX_ACCESS_TOKEN || '').trim();
+  if (!token || !token.startsWith('pk.')) {
+    return null;
+  }
+  return token;
+}
+
 export function getRoutingProvider(): RoutingProvider {
   const provider = (process.env.ROUTING_PROVIDER || 'none').toLowerCase().trim();
+  const mapboxToken = (process.env.MAPBOX_ACCESS_TOKEN || '').trim();
   const osrmBaseUrl = (process.env.OSRM_BASE_URL || '').trim();
+
+  if (provider === 'mapbox' || (provider === 'none' && mapboxToken)) {
+    if (mapboxToken) {
+      return new MapboxRoutingProvider(mapboxToken);
+    }
+  }
   if (provider === 'osrm' && osrmBaseUrl) {
     return new OsrmRoutingProvider(osrmBaseUrl);
   }

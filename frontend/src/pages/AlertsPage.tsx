@@ -299,11 +299,13 @@ export default function AlertsPage() {
                   </div>
 
                   <div className="flex items-center gap-2 self-end md:self-center">
-                    <a href={`/app/batches`}>
+                    <Link
+                      to={`/app/batches?batchId=${encodeURIComponent(alert.batchId || '')}&search=${encodeURIComponent(alert.batchNumber || '')}`}
+                    >
                       <Button variant="outline" size="sm">
                         Inspect Batch
                       </Button>
-                    </a>
+                    </Link>
                   </div>
                 </div>
               ))}

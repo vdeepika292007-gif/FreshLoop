@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Organization } from '../../lib/types';
 import { api, setActiveOrganizationId, getActiveOrganizationId } from '../../lib/api';
@@ -23,6 +23,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [activeOrg, setActiveOrg] = useState<Organization | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const activeOrgIdRef = useRef<string | null>(null);
+  activeOrgIdRef.current = activeOrg?.id || null;
   const navigate = useNavigate();
 
   const loadCurrentSession = async () => {
@@ -51,6 +53,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     localStorage.removeItem('freshloop_token');
     loadCurrentSession();
+
+    const handleStorageOrFocus = () => {
+      const latestOrgId = localStorage.getItem('freshloop_org_id');
+      if (latestOrgId && activeOrgIdRef.current && latestOrgId !== activeOrgIdRef.current) {
+        loadCurrentSession();
+      }
+    };
+    window.addEventListener('storage', handleStorageOrFocus);
+    window.addEventListener('focus', handleStorageOrFocus);
+    return () => {
+      window.removeEventListener('storage', handleStorageOrFocus);
+      window.removeEventListener('focus', handleStorageOrFocus);
+    };
   }, []);
 
   const isNgoOrg = (org?: Organization | null) =>

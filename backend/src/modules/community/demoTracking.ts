@@ -21,6 +21,7 @@ export interface DemoTrackingPayload {
   pickupAddress: string;
   restaurantCoords: { lat: number; lng: number };
   ngoStartCoords: { lat: number; lng: number };
+  roadPolyline: Array<[number, number]>;
   waypoints: DemoWaypoint[];
 }
 
@@ -35,6 +36,24 @@ const DEMO_ORG_SLUGS = new Set([
 
 const DEMO_RESTAURANT_COORDS = { lat: 12.9784, lng: 77.6408 }; // 42 100ft Rd, Indiranagar, Bengaluru
 const DEMO_NGO_START_COORDS = { lat: 12.9612, lng: 77.6387 }; // Domlur / Indiranagar South
+
+// Road-by-road Indiranagar Bengaluru street coordinates (Domlur Flyover -> 100ft Rd -> HAL 2nd Stage -> 42 100ft Rd)
+const DEMO_ROAD_POLYLINE: Array<[number, number]> = [
+  [12.9612, 77.6387],
+  [12.9624, 77.6396],
+  [12.9638, 77.6405],
+  [12.9652, 77.6409],
+  [12.9668, 77.6410],
+  [12.9684, 77.6411],
+  [12.9699, 77.6411],
+  [12.9713, 77.6410],
+  [12.9728, 77.6409],
+  [12.9741, 77.6408],
+  [12.9754, 77.6408],
+  [12.9766, 77.6408],
+  [12.9776, 77.6408],
+  [12.9784, 77.6408],
+];
 
 const DEMO_WAYPOINTS: DemoWaypoint[] = [
   {
@@ -119,6 +138,7 @@ export function buildDemoTrackingPayload(params: {
   if (params.isRealGpsActive) return null;
 
   const isEligibleStage = [
+    'requested',
     'approved',
     'pickup_scheduled',
     'ngo_preparing',
@@ -145,6 +165,33 @@ export function buildDemoTrackingPayload(params: {
     pickupAddress: params.pickupAddress || '42 100ft Rd, Indiranagar, Bengaluru',
     restaurantCoords: DEMO_RESTAURANT_COORDS,
     ngoStartCoords: DEMO_NGO_START_COORDS,
+    roadPolyline: DEMO_ROAD_POLYLINE,
+    waypoints: DEMO_WAYPOINTS,
+  };
+}
+
+export function buildDemoListingMapPreview(params: {
+  restaurantOrg?: { slug?: string; name?: string } | null;
+  restaurantName: string;
+  ngoName?: string;
+  pickupAddress?: string;
+}): DemoTrackingPayload | null {
+  if (!env.ENABLE_DEMO) return null;
+  const isDemoRest =
+    isDemoOrganization(params.restaurantOrg) || params.restaurantName.includes('[Sample');
+  if (!isDemoRest) return null;
+
+  return {
+    enabled: true,
+    mode: 'simulated',
+    label: 'DEMO GPS — SIMULATED LOCATION',
+    routeLabel: 'Illustrative demo route (Indiranagar 100ft Rd, Bengaluru)',
+    restaurantName: params.restaurantName,
+    ngoName: params.ngoName || 'Hope Community Kitchen [Sample NGO]',
+    pickupAddress: params.pickupAddress || '42 100ft Rd, Indiranagar, Bengaluru',
+    restaurantCoords: DEMO_RESTAURANT_COORDS,
+    ngoStartCoords: DEMO_NGO_START_COORDS,
+    roadPolyline: DEMO_ROAD_POLYLINE,
     waypoints: DEMO_WAYPOINTS,
   };
 }

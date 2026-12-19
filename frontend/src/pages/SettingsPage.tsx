@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Settings, ShieldCheck, Bell, Database } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -14,6 +14,14 @@ export default function SettingsPage() {
   );
   const [orgName, setOrgName] = useState(activeOrg?.name || '');
   const [timezone, setTimezone] = useState(activeOrg?.timezone || 'UTC');
+
+  useEffect(() => {
+    if (activeOrg) {
+      setReminderLeadDays(activeOrg.settings?.reminderLeadDays || 3);
+      setOrgName(activeOrg.name || '');
+      setTimezone(activeOrg.timezone || 'UTC');
+    }
+  }, [activeOrg?.id]);
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
 

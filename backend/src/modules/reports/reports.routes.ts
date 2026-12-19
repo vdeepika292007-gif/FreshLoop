@@ -6,11 +6,13 @@ import { StockMovementModel } from '../stock-movements/StockMovement.model.js';
 import { WasteEventModel } from '../waste-events/WasteEvent.model.js';
 import { IngredientModel } from '../ingredients/Ingredient.model.js';
 import { BranchModel } from '../branches/Branch.model.js';
+import { PurchaseModel } from '../purchases/Purchase.model.js';
 import { SUPPORTED_POS_PROVIDERS } from '../../services/posAdapter.js';
 import { requireAuth, requireOrgMember, requireRole, requirePermission } from '../../middleware/auth.js';
 import { BadRequestError, NotFoundError } from '../../middleware/errorHandler.js';
 import { EXPENSE_CATEGORIES, OperatingExpenseModel } from './OperatingExpense.model.js';
 import { generateMonthlyBusinessReport } from './monthlyReportService.js';
+import { generateBiDashboardAnalytics, BiDatePreset } from './biAnalyticsService.js';
 import { buildPdfBuffer, PdfLine } from './pdfBuilder.js';
 
 export const reportsRouter = Router();
@@ -291,6 +293,29 @@ reportsRouter.get('/summary', async (req: Request, res: Response, next: NextFunc
   }
 });
 
+function csvCell(value: unknown): string {
+  const str = value === null || value === undefined ? '' : String(value);
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+function safeIso(value: unknown, sliceLen?: number): string {
+  if (!value) return '';
+  const d = new Date(value as string | Date);
+  if (Number.isNaN(d.getTime())) return '';
+  const iso = d.toISOString();
+  return sliceLen ? iso.slice(0, sliceLen) : iso;
+}
+
+function sendCsv(res: Response, filename: string, headers: string[], rows: unknown[][]) {
+  const csvData = [
+    headers.join(','),
+    ...rows.map((r) => r.map(csvCell).join(',')),
+  ].join('\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.status(200).send(csvData);
+}
+
 // 2. Export Inventory CSV
 reportsRouter.get('/export/inventory.csv', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -302,7 +327,22 @@ reportsRouter.get('/export/inventory.csv', async (req: Request, res: Response, n
       .exec();
 
     const headers = [
-      'Batch Lot #,Ingredient,Category,Supplier,Delivery Ref,Available Stock,Received Stock,Unit,Unit Cost,Estimated Value,Location,Received Date,Recorded Date,Date Label Type,Status,Notes',
+      'Batch Lot #',
+      'Ingredient',
+      'Category',
+      'Supplier',
+      'Delivery Ref',
+      'Available Stock',
+      'Received Stock',
+      'Unit',
+      'Unit Cost',
+      'Estimated Value',
+      'Location',
+      'Received Date',
+      'Recorded Date',
+      'Date Label Type',
+      'Status',
+      'Notes',
     ];
 
     const rows = batches.map((b) => {
@@ -312,13 +352,152 @@ reportsRouter.get('/export/inventory.csv', async (req: Request, res: Response, n
         : '';
       const unitCost = b.unitCost ?? 0;
       const estValue = Math.round(b.currentQuantity * unitCost * 100) / 100;
-      return `"${b.batchNumber}","${ing?.name || ''}","${ing?.category || ''}","${b.supplier || ing?.supplier || ''}","${b.deliveryReference || ''}",${b.currentQuantity},${b.receivedQuantity},"${b.unit}",${unitCost},${estValue},"${b.location}","${new Date(b.receivedAt).toISOString().slice(0, 10)}","${recDate}","${b.dateLabelType}","${b.status}","${(b.notes || '').replace(/"/g, '""')}"`;
+      return [
+        b.batchNumber,
+        ing?.name || '',
+        ing?.category || '',
+        b.supplier || ing?.supplier || '',
+        b.deliveryReference || '',
+        b.currentQuantity,
+        b.receivedQuantity,
+        b.unit,
+        unitCost,
+        estValue,
+        b.location,
+        new Date(b.receivedAt).toISOString().slice(0, 10),
+        recDate,
+        b.dateLabelType,
+        b.status,
+        b.notes || '',
+      ];
     });
 
-    const csvData = [headers, ...rows].join('\n');
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', 'attachment; filename="freshloop_inventory.csv"');
-    res.status(200).send(csvData);
+    sendCsv(res, 'freshloop_inventory.csv', headers, rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 2b. Export Waste Log CSV
+reportsRouter.get('/export/waste.csv', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.organization!._id;
+    const events = await WasteEventModel.find({ organizationId: orgId })
+      .populate('ingredientId', 'name category')
+      .populate('batchId', 'batchNumber')
+      .sort({ recordedAt: -1, createdAt: -1 })
+      .lean()
+      .exec();
+
+    const headers = ['Date', 'Ingredient', 'Category', 'Batch Lot #', 'Quantity', 'Unit', 'Estimated Cost', 'Reason', 'Notes'];
+    const rows = events.map((e: any) => [
+      safeIso(e.recordedAt || e.occurredAt || e.createdAt, 10),
+      e.ingredientName || e.ingredientId?.name || '',
+      e.ingredientId?.category || '',
+      e.batchId?.batchNumber || '',
+      e.quantity,
+      e.unit,
+      Math.round((e.estimatedCost || 0) * 100) / 100,
+      e.reason,
+      e.notes || '',
+    ]);
+
+    sendCsv(res, 'freshloop_waste_log.csv', headers, rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 2c. Export Stock Movements CSV
+reportsRouter.get('/export/movements.csv', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.organization!._id;
+    const movements = await StockMovementModel.find({ organizationId: orgId })
+      .populate('ingredientId', 'name')
+      .populate('batchId', 'batchNumber')
+      .sort({ occurredAt: -1 })
+      .limit(2000)
+      .lean()
+      .exec();
+
+    const headers = ['Occurred At', 'Type', 'Ingredient', 'Batch Lot #', 'Quantity', 'Unit', 'Reason', 'Actor'];
+    const rows = movements.map((m: any) => [
+      safeIso(m.occurredAt || m.createdAt),
+      m.type,
+      m.ingredientName || m.ingredientId?.name || '',
+      m.batchNumber || m.batchId?.batchNumber || '',
+      m.quantity,
+      m.unit,
+      m.reason || '',
+      m.actorName || '',
+    ]);
+
+    sendCsv(res, 'freshloop_stock_movements.csv', headers, rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 2d. Export Purchases & Supplier Spend CSV
+reportsRouter.get('/export/purchases.csv', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.organization!._id;
+    const purchases = await PurchaseModel.find({ organizationId: orgId })
+      .sort({ invoiceDate: -1, createdAt: -1 })
+      .lean()
+      .exec();
+
+    const headers = ['Invoice Date', 'Invoice #', 'Supplier', 'Status', 'Total Amount', 'Line Items', 'Notes'];
+    const rows = purchases.map((p: any) => [
+      p.invoiceDate ? new Date(p.invoiceDate).toISOString().slice(0, 10) : '',
+      p.invoiceNumber || '',
+      p.supplierName || '',
+      p.status || '',
+      Math.round((p.totalAmount || 0) * 100) / 100,
+      Array.isArray(p.lineItems) ? p.lineItems.length : 0,
+      p.notes || '',
+    ]);
+
+    sendCsv(res, 'freshloop_purchases.csv', headers, rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 2e. Export Active Inventory Valuation CSV
+reportsRouter.get('/export/valuation.csv', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.organization!._id;
+    const batches = await InventoryBatchModel.find({ organizationId: orgId, status: 'active' })
+      .populate('ingredientId', 'name category')
+      .lean()
+      .exec();
+
+    const byIng = new Map<string, { name: string; category: string; qty: number; unit: string; value: number }>();
+    for (const b of batches as any[]) {
+      const id = String(b.ingredientId?._id || b.ingredientId);
+      const entry = byIng.get(id) || {
+        name: b.ingredientId?.name || 'Unknown',
+        category: b.ingredientId?.category || '',
+        qty: 0,
+        unit: b.unit,
+        value: 0,
+      };
+      entry.qty += b.currentQuantity || 0;
+      entry.value += (b.currentQuantity || 0) * (b.unitCost || 0);
+      byIng.set(id, entry);
+    }
+
+    const headers = ['Ingredient', 'Category', 'Active Quantity', 'Unit', 'Total Valuation'];
+    const rows = Array.from(byIng.values()).map((v) => [
+      v.name,
+      v.category,
+      Math.round(v.qty * 100) / 100,
+      v.unit,
+      Math.round(v.value * 100) / 100,
+    ]);
+
+    sendCsv(res, 'freshloop_inventory_valuation.csv', headers, rows);
   } catch (error) {
     next(error);
   }
@@ -339,6 +518,15 @@ const monthlyQuerySchema = z.object({
   branchId: z.string().optional(),
 });
 
+const biQuerySchema = z.object({
+  preset: z
+    .enum(['this_month', 'last_month', 'last_3_months', 'last_6_months', 'this_year', 'custom'])
+    .optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  branchId: z.string().optional(),
+});
+
 async function resolveBranchName(orgId: mongoose.Types.ObjectId, branchId?: string): Promise<string | undefined> {
   if (!branchId) return undefined;
   if (!mongoose.Types.ObjectId.isValid(branchId)) {
@@ -350,6 +538,34 @@ async function resolveBranchName(orgId: mongoose.Types.ObjectId, branchId?: stri
   }
   return branch.name;
 }
+
+reportsRouter.get(
+  '/bi-dashboard',
+  requirePermission('reports:view'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const q = biQuerySchema.parse(req.query);
+      const orgId = req.organization!._id;
+      const branchName = await resolveBranchName(orgId, q.branchId);
+      const analytics = await generateBiDashboardAnalytics(orgId, {
+        preset: q.preset as BiDatePreset | undefined,
+        startDate: q.startDate,
+        endDate: q.endDate,
+        branchId: q.branchId,
+      });
+      res.json({
+        success: true,
+        data: {
+          ...analytics,
+          organizationName: req.organization!.name,
+          branchName: branchName || 'All Branches',
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 reportsRouter.get(
   '/monthly',
@@ -442,27 +658,121 @@ reportsRouter.delete(
   }
 );
 
+const pdfQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  preset: z
+    .enum(['this_month', 'last_month', 'last_3_months', 'last_6_months', 'this_year', 'custom'])
+    .optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  branchId: z.string().optional(),
+});
+
 reportsRouter.get(
   '/monthly/pdf',
   requirePermission('reports:export'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const q = monthlyQuerySchema.parse(req.query);
+      const q = pdfQuerySchema.parse(req.query);
       const orgId = req.organization!._id;
       const branchName = (await resolveBranchName(orgId, q.branchId)) || 'All Branches';
-      const report = await generateMonthlyBusinessReport(orgId, q.month, q.branchId);
       const inr = (n: number | null) =>
         n === null ? 'Unavailable' : `INR ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+      if (q.preset) {
+        const bi = await generateBiDashboardAnalytics(orgId, {
+          preset: q.preset as BiDatePreset,
+          startDate: q.startDate,
+          endDate: q.endDate,
+          branchId: q.branchId,
+        });
+        const generatedAtIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+        const fmtPct = (p: number | null) => (p === null ? 'No prior baseline' : `${p > 0 ? '+' : ''}${p}% vs prior period`);
+
+        const lines: PdfLine[] = [
+          { text: 'FRESHLOOP - BUSINESS INTELLIGENCE & PERFORMANCE REPORT', size: 15, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 4 },
+          { text: `Organisation: ${req.organization!.name} | Branch: ${branchName}`, size: 10, bold: true },
+          { text: `Reporting Period: ${bi.period.label} (${bi.period.startDateStr} to ${bi.period.endDateStr}) | Generated: ${generatedAtIst} IST`, size: 9, spacingAfter: 8 },
+
+          { text: '1. Executive KPI Summary', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
+          { text: `Total Recorded Revenue: ${inr(bi.kpis.totalRevenue.value)} (${fmtPct(bi.kpis.totalRevenue.changePct)})` },
+          { text: `Total Recorded Expenses: ${inr(bi.kpis.totalExpenses.value)} (Purchasing ${inr(bi.kpis.totalExpenses.purchasingSpend)} + Operating ${inr(bi.kpis.totalExpenses.operatingExpenses)})` },
+          { text: `Estimated Net Profit / Loss: ${inr(bi.kpis.estimatedNetProfit.value)} [Estimated]`, bold: true },
+          { text: `Total Purchasing Spend: ${inr(bi.kpis.totalPurchasingSpend.value)} (${bi.kpis.totalPurchasingSpend.purchaseCount} invoice(s))` },
+          { text: `Total Food Waste Cost (Est.): ${inr(bi.kpis.totalWasteCost.value)} (${bi.kpis.totalWasteCost.eventCount} event(s))` },
+          { text: `Current Active Inventory Value: ${inr(bi.kpis.currentInventoryValue.value)} (${bi.kpis.currentInventoryValue.activeBatchCount} active batch(es))`, spacingAfter: 6 },
+
+          {
+            text: '2. Financial Performance Chart (INR)',
+            barChart: [
+              { label: 'Total Revenue', value: bi.kpis.totalRevenue.value, valueText: inr(bi.kpis.totalRevenue.value), colorRgb: [0.08, 0.5, 0.24] },
+              { label: 'Purchasing Spend', value: bi.kpis.totalPurchasingSpend.value, valueText: inr(bi.kpis.totalPurchasingSpend.value), colorRgb: [0.01, 0.52, 0.78] },
+              { label: 'Operating Expenses', value: bi.kpis.totalExpenses.operatingExpenses, valueText: inr(bi.kpis.totalExpenses.operatingExpenses), colorRgb: [0.85, 0.47, 0.02] },
+              { label: 'Food Waste Cost (Est.)', value: bi.kpis.totalWasteCost.value, valueText: inr(bi.kpis.totalWasteCost.value), colorRgb: [0.86, 0.15, 0.15] },
+            ],
+            spacingAfter: 6,
+          },
+
+          {
+            text: '3. Waste Analytics by Category',
+            barChart:
+              bi.wasteAnalytics.byCategory.length > 0
+                ? bi.wasteAnalytics.byCategory.slice(0, 6).map((w) => ({
+                    label: w.reason,
+                    value: w.totalCost > 0 ? w.totalCost : w.totalQuantity,
+                    valueText: `${w.totalQuantity} units (${inr(w.totalCost)})`,
+                    colorRgb: [0.86, 0.15, 0.15] as [number, number, number],
+                  }))
+                : undefined,
+          },
+          ...(bi.wasteAnalytics.byCategory.length === 0 ? [{ text: '* No waste events recorded in this period.' }] : []),
+          { text: '', spacingAfter: 4 },
+
+          { text: '4. Purchasing by Supplier & Inventory Movements', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
+          ...(bi.purchasingBySupplier.length > 0
+            ? bi.purchasingBySupplier.slice(0, 6).map((s) => ({
+                text: `* ${s.supplierName}: ${inr(s.totalSpend)} (${s.sharePct}% share, ${s.invoiceCount} invoice(s))`,
+              }))
+            : [{ text: '* No confirmed supplier purchases recorded in this period.' }]),
+          {
+            text: `Stock Movements (deltas): ${bi.inventoryAnalytics.stockMovements.map((m) => `${m.label}: ${m.totalQuantity}`).join(' | ')}`,
+            spacingAfter: 6,
+          },
+
+          { text: '5. Sustainability & Community Food Recovery', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
+          { text: `Surplus Food Listed: ${bi.sustainabilityAnalytics.surplusListedQty} units (${bi.sustainabilityAnalytics.surplusListingsCount} listing(s))` },
+          { text: `Verified Collected by NGOs: ${bi.sustainabilityAnalytics.surplusCollectedQty} units (${bi.sustainabilityAnalytics.collectionsCompletedCount} collection(s))` },
+          { text: `Surplus Remaining: ${bi.sustainabilityAnalytics.surplusRemainingQty} units`, spacingAfter: 6 },
+
+          { text: '6. Estimates & Missing Data Transparency', size: 11, bold: true, spacingAfter: 2 },
+          { text: `* ${bi.inventoryAnalytics.historicalInventoryNote}`, size: 9 },
+          { text: `* ${bi.sustainabilityAnalytics.methodologyNote}`, size: 9 },
+          ...(bi.dataQuality.missingInformation.length > 0
+            ? bi.dataQuality.missingInformation.map((m) => ({ text: `* Missing/Partial Data: ${m}`, size: 9 }))
+            : [{ text: '* All core revenue, purchasing, and operating expense categories have recorded entries.', size: 9 }]),
+        ];
+
+        const pdfBuffer = buildPdfBuffer(lines);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="freshloop-bi-report-${bi.period.startDateStr}-to-${bi.period.endDateStr}.pdf"`
+        );
+        res.status(200).send(pdfBuffer);
+        return;
+      }
+
+      const report = await generateMonthlyBusinessReport(orgId, q.month, q.branchId);
       const fmtPct = (p: number | null) => (p === null ? 'No prior baseline' : `${p > 0 ? '+' : ''}${p}% vs ${report.previousMonth}`);
 
       const generatedAtIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 
       const lines: PdfLine[] = [
-        { text: 'FreshLoop - Monthly Business Performance & Financial Intelligence', size: 15, bold: true, spacingAfter: 4 },
+        { text: 'FreshLoop - Monthly Business Performance & Financial Intelligence', size: 15, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 4 },
         { text: `Organisation: ${req.organization!.name} | Branch: ${branchName}`, size: 10, bold: true },
         { text: `Reporting Month: ${report.month} (${report.current.startDateStr} to ${report.current.endDateStr}) | Generated: ${generatedAtIst} IST`, size: 9, spacingAfter: 8 },
 
-        { text: '1. Executive & Financial Overview', size: 12, bold: true, spacingAfter: 3 },
+        { text: '1. Executive & Financial Overview', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
         { text: `Total Recorded Revenue: ${inr(report.current.revenue.totalRecordedRevenue)} (${fmtPct(report.comparison.revenueChangePct)})` },
         { text: `  - Itemized Sales Records: ${inr(report.current.revenue.salesRecordsRevenue)} | Day Close Fallback: ${inr(report.current.revenue.dayCloseFallbackRevenue)}` },
         { text: `Food Purchasing Spend (Confirmed): ${inr(report.current.purchasing.totalPurchasingSpend)} (${report.current.purchasing.purchaseCount} invoices, ${fmtPct(report.comparison.purchasingChangePct)})` },
@@ -470,7 +780,18 @@ reportsRouter.get(
         { text: `Total Recorded Expenses: ${inr(report.current.expensesSummary.totalRecordedExpenses)} (${fmtPct(report.comparison.expensesChangePct)})` },
         { text: `${report.accountingNotes.operatingResultLabel}: ${inr(report.current.expensesSummary.estimatedOperatingResult)}`, bold: true, spacingAfter: 6 },
 
-        { text: '2. Purchasing & Supplier Spending', size: 12, bold: true, spacingAfter: 3 },
+        {
+          text: 'Financial Summary Chart (INR)',
+          barChart: [
+            { label: 'Total Revenue', value: report.current.revenue.totalRecordedRevenue, valueText: inr(report.current.revenue.totalRecordedRevenue), colorRgb: [0.08, 0.5, 0.24] },
+            { label: 'Purchasing Spend', value: report.current.purchasing.totalPurchasingSpend, valueText: inr(report.current.purchasing.totalPurchasingSpend), colorRgb: [0.01, 0.52, 0.78] },
+            { label: 'Operating Expenses', value: report.current.operatingExpenses.totalOperatingExpenses, valueText: inr(report.current.operatingExpenses.totalOperatingExpenses), colorRgb: [0.85, 0.47, 0.02] },
+            { label: 'Waste Cost (Est.)', value: report.current.waste.totalWasteCost, valueText: inr(report.current.waste.totalWasteCost), colorRgb: [0.86, 0.15, 0.15] },
+          ],
+          spacingAfter: 6,
+        },
+
+        { text: '2. Purchasing & Supplier Spending', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
         ...(report.current.purchasing.supplierBreakdown.length > 0
           ? report.current.purchasing.supplierBreakdown.slice(0, 8).map((s) => ({
               text: `* ${s.supplierName}: ${inr(s.totalSpend)} (${s.invoiceCount} invoice(s))`,
@@ -478,7 +799,7 @@ reportsRouter.get(
           : [{ text: '* No confirmed supplier purchases recorded for this month.' }]),
         { text: '', spacingAfter: 4 },
 
-        { text: '3. Food Waste & Inventory Valuation', size: 12, bold: true, spacingAfter: 3 },
+        { text: '3. Food Waste & Inventory Valuation', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
         { text: `Recorded Waste Cost: ${inr(report.current.waste.totalWasteCost)} (${report.current.waste.wasteEventCount} events, ${fmtPct(report.comparison.wasteCostChangePct)})` },
         { text: `Current Active Inventory Valuation: ${inr(report.inventoryValuation.currentActiveInventoryValue)} across ${report.inventoryValuation.activeBatchCount} active batch(es)` },
         { text: `Low-Stock Ingredients: ${report.inventoryValuation.lowStockCount}` },
@@ -487,11 +808,11 @@ reportsRouter.get(
         }))),
         { text: '', spacingAfter: 4 },
 
-        { text: '4. Sustainability & Community Food Recovery', size: 12, bold: true, spacingAfter: 3 },
+        { text: '4. Sustainability & Community Food Recovery', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
         { text: `Surplus Published: ${report.current.recovery.surplusPublishedQuantity} units across ${report.current.recovery.surplusListingsCount} listing(s)` },
         { text: `Verified Food Collected by NGOs: ${report.current.recovery.totalCollectedQuantity} units (${report.current.recovery.collectionsCompletedCount} collection(s), ${fmtPct(report.comparison.recoveryChangePct)})`, spacingAfter: 6 },
 
-        { text: '5. AI-Supported Operational Recommendations', size: 12, bold: true, spacingAfter: 3 },
+        { text: '5. AI-Supported Operational Recommendations', size: 12, bold: true, colorRgb: [0.08, 0.33, 0.18], spacingAfter: 3 },
         ...report.insights.map((ins) => ({
           text: `* [${ins.dataPeriod}] ${ins.title}: ${ins.explanation} Recommendation: ${ins.recommendation}`,
         })),

@@ -37,11 +37,18 @@ surplusRouter.post('/items', requirePermission('surplus:manage'), async (req: Re
     const body = z
       .object({
         itemName: z.string().min(1).trim(),
+        description: z.string().trim().optional().default(''),
         quantity: z.number().positive(),
         unit: z.string().min(1).trim(),
         source: z.string().trim().optional().default('Kitchen Prep'),
         preparedAt: z.string().optional(),
+        availableUntil: z.string().optional(),
         storageInfo: z.string().trim().optional().default(''),
+        dietaryType: z.enum(['veg', 'non_veg', 'vegan', 'mixed']).optional().default('veg'),
+        allergens: z.string().trim().optional().default(''),
+        packaging: z.string().trim().optional().default(''),
+        pickupInstructions: z.string().trim().optional().default(''),
+        qualityNotes: z.string().trim().optional().default(''),
         disposition: z.enum(SURPLUS_DISPOSITIONS).default('community_redistribution'),
         partnerId: z.string().optional(),
         partnerName: z.string().trim().optional().default(''),
@@ -58,11 +65,18 @@ surplusRouter.post('/items', requirePermission('surplus:manage'), async (req: Re
     const item = await SurplusItemModel.create({
       organizationId: orgId,
       itemName: body.itemName,
+      description: body.description,
       quantity: body.quantity,
       unit: body.unit,
       source: body.source,
       preparedAt: body.preparedAt ? new Date(body.preparedAt) : undefined,
+      availableUntil: body.availableUntil ? new Date(body.availableUntil) : undefined,
       storageInfo: body.storageInfo,
+      dietaryType: body.dietaryType,
+      allergens: body.allergens,
+      packaging: body.packaging,
+      pickupInstructions: body.pickupInstructions,
+      qualityNotes: body.qualityNotes,
       disposition: body.disposition,
       status: 'listed',
       partnerId: body.partnerId && mongoose.Types.ObjectId.isValid(body.partnerId) ? body.partnerId : undefined,
@@ -214,6 +228,31 @@ surplusRouter.post('/leftovers', requirePermission('waste:log'), async (req: Req
       recordedBy: userId,
     });
     res.status(201).json({ success: true, data: { ...leftover.toObject(), id: leftover._id } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+surplusRouter.patch('/leftovers/:id', requirePermission('surplus:manage'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = getAuthOrgId(req);
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid leftover ID');
+    const body = z
+      .object({
+        reviewStatus: z.enum(['pending_review', 'approved_for_reuse', 'routed_to_surplus', 'discarded']),
+        notes: z.string().trim().optional(),
+      })
+      .parse(req.body);
+
+    const leftover = await LeftoverModel.findOne({ _id: id, organizationId: orgId }).exec();
+    if (!leftover) throw new NotFoundError('Leftover record not found');
+
+    leftover.reviewStatus = body.reviewStatus;
+    if (body.notes !== undefined) leftover.notes = body.notes;
+    await leftover.save();
+
+    res.json({ success: true, data: { ...leftover.toObject(), id: leftover._id } });
   } catch (error) {
     next(error);
   }

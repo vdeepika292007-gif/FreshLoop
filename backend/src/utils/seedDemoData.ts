@@ -35,10 +35,16 @@ export type DemoPersona =
   | 'ngo_verified'
   | 'ngo_pending';
 
+function resolveDemoPassword(): string {
+  const configured = env.DEMO_PASSWORD?.trim();
+  if (configured && configured.length >= 8) {
+    return configured;
+  }
+  return crypto.randomBytes(24).toString('hex');
+}
+
 export async function ensureGreenValleyDemoWorkspace(forceReset = false) {
-  const demoPassword =
-    env.DEMO_PASSWORD ||
-    (env.NODE_ENV === 'production' ? crypto.randomBytes(16).toString('hex') : '[REDACTED_DEMO_PASSWORD]');
+  const demoPassword = resolveDemoPassword();
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(demoPassword, salt);
 
@@ -313,9 +319,7 @@ async function ensureSecondaryFoodDemoOrgs(forceReset: boolean, passwordHash: st
 }
 
 export async function ensureDemoNgoWorkspace(forceReset = false) {
-  const demoPassword =
-    env.DEMO_PASSWORD ||
-    (env.NODE_ENV === 'production' ? crypto.randomBytes(16).toString('hex') : '[REDACTED_DEMO_PASSWORD]');
+  const demoPassword = resolveDemoPassword();
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(demoPassword, salt);
 
@@ -896,10 +900,11 @@ async function runCliSeed() {
   console.log('  Green Valley Bistro Demo Workspace Seeded Successfully!');
   console.log('================================================================');
   console.log(`  Workspace: ${demoOrg.name}`);
-  console.log(`  Owner:     ${ownerUser.email} / [REDACTED_DEMO_PASSWORD]`);
-  console.log(`  Manager:   manager.demo@freshloop.io / [REDACTED_DEMO_PASSWORD]`);
-  console.log(`  Staff:     staff.demo@freshloop.io / [REDACTED_DEMO_PASSWORD]`);
-  console.log(`  Demo NGO:  ${DEMO_NGO_EMAIL} / [REDACTED_DEMO_PASSWORD] (Hope Community Kitchen)`);
+  console.log(`  Owner:     ${ownerUser.email}`);
+  console.log(`  Manager:   manager.demo@freshloop.io`);
+  console.log(`  Staff:     staff.demo@freshloop.io`);
+  console.log(`  Demo NGO:  ${DEMO_NGO_EMAIL} (Hope Community Kitchen)`);
+  console.log(`  Auth:      Use one-click Demo Login (/login) or configure DEMO_PASSWORD in .env`);
   console.log(`  Counts:    ${JSON.stringify(stats)}`);
   console.log('================================================================');
 

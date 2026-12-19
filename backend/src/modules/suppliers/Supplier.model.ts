@@ -6,6 +6,7 @@ export interface ISupplier extends Document {
   contactName?: string;
   email?: string;
   phone?: string;
+  address?: string;
   category?: string;
   leadTimeDays?: number;
   notes?: string;
@@ -40,6 +41,11 @@ const SupplierSchema = new Schema<ISupplier>(
       default: '',
     },
     phone: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    address: {
       type: String,
       trim: true,
       default: '',

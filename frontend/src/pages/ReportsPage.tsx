@@ -5,7 +5,7 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Alert } from '../components/ui/Alert';
 import { useAuth } from '../features/auth/AuthContext';
-import { api } from '../lib/api';
+import { api, downloadAuthorizedFile } from '../lib/api';
 import { formatCurrency } from '../lib/format';
 
 export default function ReportsPage() {
@@ -35,8 +35,13 @@ export default function ReportsPage() {
     fetchReports();
   }, [activeOrg?.id, period]);
 
-  const handleDownloadInventoryCSV = () => {
-    window.open(`${import.meta.env.VITE_API_URL || '/api'}/v1/reports/export/inventory.csv`, '_blank');
+  const handleDownloadCsv = async (endpoint: string, filename: string) => {
+    setError(null);
+    try {
+      await downloadAuthorizedFile(endpoint, filename);
+    } catch (err: any) {
+      setError(err.message || `Failed to download ${filename}`);
+    }
   };
 
   return (
@@ -107,7 +112,7 @@ export default function ReportsPage() {
           <CardTitle>Authorized Data Exports</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 flex flex-col justify-between">
               <div>
                 <h4 className="font-bold text-sm text-charcoal-800">Current Inventory Ledger</h4>
@@ -119,7 +124,7 @@ export default function ReportsPage() {
                 variant="outline"
                 size="sm"
                 className="mt-4 self-start bg-white"
-                onClick={handleDownloadInventoryCSV}
+                onClick={() => handleDownloadCsv('/v1/reports/export/inventory.csv', 'freshloop_inventory.csv')}
               >
                 <Download className="w-3.5 h-3.5 mr-1.5" />
                 Download Inventory CSV
@@ -133,12 +138,23 @@ export default function ReportsPage() {
                   Full chronological audit history of receives, usages, and adjustments.
                 </p>
               </div>
-              <a href="/app/stock-movements">
-                <Button variant="outline" size="sm" className="mt-4 self-start bg-white">
-                  <FileText className="w-3.5 h-3.5 mr-1.5" />
-                  View Movements Ledger
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white"
+                  onClick={() => handleDownloadCsv('/v1/reports/export/movements.csv', 'freshloop_stock_movements.csv')}
+                >
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  Download CSV
                 </Button>
-              </a>
+                <a href="/app/stock-movements">
+                  <Button variant="outline" size="sm" className="bg-white">
+                    <FileText className="w-3.5 h-3.5 mr-1.5" />
+                    View Ledger
+                  </Button>
+                </a>
+              </div>
             </div>
 
             <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 flex flex-col justify-between">
@@ -148,12 +164,59 @@ export default function ReportsPage() {
                   Individual waste incidents classified by category reason and operator notes.
                 </p>
               </div>
-              <a href="/app/waste">
-                <Button variant="outline" size="sm" className="mt-4 self-start bg-white">
-                  <FileText className="w-3.5 h-3.5 mr-1.5" />
-                  View Waste Log
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white"
+                  onClick={() => handleDownloadCsv('/v1/reports/export/waste.csv', 'freshloop_waste_log.csv')}
+                >
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  Download CSV
                 </Button>
-              </a>
+                <a href="/app/waste">
+                  <Button variant="outline" size="sm" className="bg-white">
+                    <FileText className="w-3.5 h-3.5 mr-1.5" />
+                    View Log
+                  </Button>
+                </a>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 flex flex-col justify-between">
+              <div>
+                <h4 className="font-bold text-sm text-charcoal-800">Purchasing &amp; Supplier Spend</h4>
+                <p className="text-xs text-charcoal-500 mt-1">
+                  Recorded supplier invoices, totals, and purchase order statuses.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4 self-start bg-white"
+                onClick={() => handleDownloadCsv('/v1/reports/export/purchases.csv', 'freshloop_purchases.csv')}
+              >
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                Download Purchases CSV
+              </Button>
+            </div>
+
+            <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 flex flex-col justify-between">
+              <div>
+                <h4 className="font-bold text-sm text-charcoal-800">Inventory Valuation Summary</h4>
+                <p className="text-xs text-charcoal-500 mt-1">
+                  Ingredient-level active stock quantities and estimated valuation.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4 self-start bg-white"
+                onClick={() => handleDownloadCsv('/v1/reports/export/valuation.csv', 'freshloop_inventory_valuation.csv')}
+              >
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                Download Valuation CSV
+              </Button>
             </div>
           </div>
         </CardContent>

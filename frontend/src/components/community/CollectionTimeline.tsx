@@ -16,6 +16,23 @@ export const COLLECTION_JOURNEY_STAGES = [
   'Collection Completed',
 ] as const;
 
+export const COLLECTION_STAGE_INDEX: Record<string, number> = {
+  published: 0,
+  notified: 1,
+  waiting: 2,
+  requested: 3,
+  under_review: 3,
+  approved: 4,
+  pickup_scheduled: 5,
+  ngo_preparing: 6,
+  en_route: 7,
+  arrived: 8,
+  handover_in_progress: 9,
+  collected: 10,
+  partially_collected: 10,
+  completed: 10,
+};
+
 interface CollectionTimelineProps {
   currentStageIndex: number;
   stageTimestamps?: Record<number, string | undefined>;

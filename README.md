@@ -1,226 +1,333 @@
-# FreshLoop — Intelligent Food Inventory & Waste Intelligence
+# FreshLoop — Food Operations Intelligence & Sustainability Platform
 
-> **Smarter stock. Less waste.**
+> **Manage Smarter. Waste Less. Share More.**
 
-FreshLoop is an intelligent food-inventory and waste-intelligence platform for restaurants, supermarkets, hostels, college canteens, and institutional food-service operators. It helps teams track inventory batches, record immutable stock movements, maintain food waste logs, monitor operator-recorded dates, and receive advisory insights.
+FreshLoop is a full-stack Food Operations Intelligence and Sustainability Platform built for independent restaurants, small and medium-sized hotels, cafes, bakeries, cloud kitchens, and institutional kitchens (such as college canteens and hostel messes), with a primary focus on Indian food-service workflows (INR `₹`, `Asia/Kolkata` timezone). It unifies inventory and batch management, immutable stock movements, purchasing, waste tracking, prep planning, business intelligence analytics, and surplus food redistribution with verified NGOs through **Community Connect**.
+
+**Repository:** [https://github.com/vdeepika292007-gif/FreshLoop](https://github.com/vdeepika292007-gif/FreshLoop)
 
 ---
 
-## 1. System Architecture
+## Table of Contents
+
+- [Problem Statement](#problem-statement)
+- [Proposed Solution](#proposed-solution)
+- [Key Features](#key-features)
+- [Technology Stack](#technology-stack)
+- [System Architecture](#system-architecture)
+- [Project Structure](#project-structure)
+- [Installation and Setup (Windows)](#installation-and-setup-windows)
+- [Environment Variables](#environment-variables)
+- [Testing and Build Verification](#testing-and-build-verification)
+- [Demo and Usage](#demo-and-usage)
+- [Screenshots](#screenshots)
+- [Future Scope](#future-scope)
+- [Project Information & License](#project-information--license)
+
+---
+
+## Problem Statement
+
+Independent restaurants and small food businesses frequently face:
+- **Manual inventory tracking:** Paper logs and disconnected spreadsheets make it hard to know current stock levels across branches.
+- **Difficulty monitoring batches and expiry:** Without batch-level visibility, older stock is overlooked, leading to avoidable spoilage.
+- **Food wastage and poor stock visibility:** Kitchens lack structured tracking of waste reasons, top wasted ingredients, and stock movement deltas.
+- **Limited operational and financial insights:** Owners struggle to connect purchasing spend, operating expenses, sales revenue, and waste losses in one view.
+- **Difficulty coordinating surplus food redistribution:** Eligible surplus food often goes unused because restaurants and verified NGOs lack a structured request, approval, and pickup-tracking workflow.
+
+---
+
+## Proposed Solution
+
+FreshLoop brings daily kitchen operations, financial and operational analytics, and NGO surplus food recovery into a single multi-tenant platform:
+- **Restaurant & Hotel Workspace:** Manages ingredients, FEFO-oriented batch tracking, immutable stock movements, purchasing, receiving checks, blind spot-counts, day close, waste logging, prep planning, food safety logs, and business intelligence dashboards.
+- **Community Connect & NGO Portal:** Enables restaurants to publish reviewed surplus food listings and lets verified NGOs discover nearby food, submit quantity requests, coordinate scheduled pickups, and track collections on an interactive Mapbox map.
+- **Internal Advisory Analytics Service:** A private Python/Flask microservice provides statistical trend analysis, demand estimates, and optional OCR structuring while keeping all operational decisions under human review.
+
+---
+
+## Key Features
+
+### 1. Smart Inventory Management
+- **Ingredient Catalogue & Batch Tracking:** Maintain ingredients with base units, categories, minimum stock thresholds, and active/depleted/archived batch lifecycles (`backend/src/modules/ingredients`, `backend/src/modules/batches`).
+- **FEFO-Oriented Prioritisation:** Intelligence and batch-risk workflows prioritise earlier-expiring batches (First-Expired, First-Out) and flag low-stock and near-expiry items.
+- **Smart Search & Alerts:** Case-insensitive search across ingredient names and batch/lot numbers, paired with stock and recorded-date alert queues (`backend/src/modules/alerts`).
+- **Food-Safety Guardrail:** FreshLoop displays operator-entered packaging dates as recorded and never predicts, alters, or extends expiry dates or declares food safe/unsafe.
+
+### 2. Stock Movement Management
+- **Append-Only Movement Ledger:** Tracks every inventory change with explicit transaction types (`receive`, `use`, `adjust`, `waste`, `transfer`, `return`) and positive delta quantities (`backend/src/modules/stock-movements`).
+- **Operational Workflows:** Supports receiving stock batches, logging usage, recording waste deductions, blind spot-counts (where expected quantities and variances remain hidden throughout draft counting until submission), and inter-branch stock transfers.
+
+### 3. Prep Planner
+- **Demand Estimation & Adjustments:** Generates dish-level preparation estimates (low, expected, and high ranges) for a target date using historical data, an optional festival multiplier, and optional expected cover counts (`frontend/src/pages/PrepPlannerPage.tsx`).
+- **Custom Menu Items & Saved Plans:** Operators can add menu items, manually adjust suggested prep quantities, add notes, and save/reopen prep plans (`GET/POST /api/v1/intelligence/prep-planner`, `prep-plans`, `menu-items`).
+
+### 4. Community Connect (Restaurant & NGO Portals)
+- **Two-Sided Ecosystem:** Separate role-appropriate experiences for Restaurants/Hotels (`/app/community`) and verified NGOs (`/ngo`) backed by shared MongoDB models (`CommunityListing`, `CommunityRequest`, `DistributionRecord`).
+- **End-to-End Lifecycle:** Surplus listing creation and review, NGO discovery with city/quantity filters, duplicate-request guards, atomic quantity reservation upon restaurant approval, partial approval/handover support, dual handover confirmation, and distribution recording.
+- **11-Stage Collection Tracker:** Tracks each transaction from *Food Published* and *NGOs Notified* through *Approval*, *Pickup Scheduled*, *En Route*, *Arrived*, *Handover in Progress*, and *Collection Completed*.
+
+### 5. Live Collection Tracking
+- **Interactive Mapbox Streets View:** Uses Mapbox GL JS (`mapbox://styles/mapbox/streets-v12`) with 3D building extrusions, pickup/NGO/destination markers, route and travelled-trail polylines from Mapbox Directions API (`backend/src/modules/community/routingProvider.ts`), an animated food collection van marker oriented by travel bearing, **Follow Van**, **Route Overview**, and **3D/2D View** toggles (`frontend/src/components/community/CollectionMap.tsx`).
+- **Consent-Based Real GPS vs. Demo Simulation:**
+  - **Real GPS Mode:** Requires explicit NGO consent and browser geolocation permission, validates and throttles coordinates, marks stale updates, enforces participant-only access, and automatically stops sharing upon handover completion or cancellation.
+  - **Demo GPS Mode (`ENABLE_DEMO=true`):** Clearly labelled `DEMO GPS — SIMULATED LOCATION`. Uses deterministic simulated waypoints for sample organisations so reviewers can preview the route and animated vehicle without real device GPS or waiting for live approval. Simulated coordinates are strictly isolated from real customer workspaces.
+  - **SVG Fallback:** When WebGL or a Mapbox public token (`pk.`) is unavailable, the map falls back cleanly to a diagnostic notice and SVG route plot.
+
+### 6. Business Performance and Reporting
+- **Business Intelligence Dashboard (`/app/reports/monthly`):**
+  - **Date Filters:** `This Month`, `Last Month`, `Last 3 Months`, `Last 6 Months`, `This Year`, and `Custom Range`, plus branch filtering.
+  - **Top KPI Cards (INR):** Total Revenue (Sales Records + Day Close fallback), Total Expenses (Confirmed Purchases + Logged Operating Expenses, without double-counting waste), Estimated Net Profit/Loss, Purchasing Spend, Food Waste Cost (Estimated), and Live Active Inventory Value.
+  - **Interactive Recharts Visualisations:** Monthly Revenue vs Expenses (grouped bar chart), Estimated Profit & Loss Trend (line chart), Purchasing Spend by Supplier (donut chart with `Unassigned` grouping for missing suppliers), Waste by Category (donut chart), Top Wasted Ingredients (horizontal bar chart), Monthly Waste Trend (line chart), Stock Movement Summary (bar chart of movement deltas), Top Used Ingredients (bar chart), and Monthly Surplus Listed vs Verified Collected (bar chart).
+- **Exports & Transparency:**
+  - **PDF Export (`GET /api/v1/reports/monthly/pdf`):** Generates a multi-section PDF with FreshLoop branding, reporting period, KPI summary, vector bar charts (`pdfBuilder.ts`), supplier/waste/recovery summaries, and explicit missing-data/estimate notes.
+  - **CSV Exports:** Authorized downloads for active inventory, stock movements, waste events, purchases, and inventory valuation (`/app/reports`).
+  - **Data Integrity:** Estimates and missing periods are explicitly labelled; historical inventory value snapshots and unverified CO2 multipliers are not fabricated.
+
+### 7. AI-Powered Operational Insights
+- **Explainable Recommendations:** Combines internal Python/Flask analytics (`ai-service`) and backend operational rules (`backend/src/modules/intelligence`) to surface *Today's 3 Priorities*, *Where Money Leaks (Leak Radar)*, supplier price-spike warnings, low-stock/expiry risk cues, and waste pattern clusters.
+- **Human-in-the-Loop:** All AI outputs are advisory only, include confidence/data-sufficiency indicators, and never trigger autonomous purchasing, discard, or donation actions.
+- **Optional Bill Snap OCR:** Supports optional Gemini-assisted invoice structuring when explicitly enabled (`ENABLE_LLM_OCR=true` and `GEMINI_API_KEY`); disabled by default.
+
+### 8. User Roles, Organization Management, and Audit Trail
+- **Multi-Tenant Organization Isolation:** Users can belong to multiple organizations and switch contexts via `X-Organization-Id`, with strict server-side membership checks (`backend/src/middleware/auth.ts`).
+- **Role-Based Access Control (RBAC):** Supports `owner`, `admin`, `manager`, `staff`, `receiving`, `compliance`, and `viewer` roles mapped to granular permissions (`backend/src/config/permissions.ts`), plus branch management and team invitations.
+- **Audit Trail:** Records key authentication, organization, inventory, purchasing, spot-count, community, and AI actions (`backend/src/modules/audit`).
+
+---
+
+## Technology Stack
+
+| Layer | Technologies Used |
+|---|---|
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form, Zod, Recharts, Lucide React, Mapbox GL JS |
+| **Backend API** | Node.js, Express, TypeScript, Mongoose, Zod, JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, Helmet, CORS, Cookie Parser, Express Rate Limit, Axios, Morgan |
+| **Database** | MongoDB |
+| **AI Microservice** | Python, Flask, Pydantic, Pandas, NumPy, scikit-learn, python-dotenv |
+| **Maps & Routing** | Mapbox GL JS (`mapbox://styles/mapbox/streets-v12`), Mapbox Directions API |
+| **Testing** | Vitest, Supertest, Testing Library (`@testing-library/react`, `@testing-library/jest-dom`), jsdom, pytest |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    Browser["React + Vite Frontend<br/>(Port 5173)"] -->|"HTTPS / REST + JWT Cookies<br/>X-Organization-Id"| API["Node.js + Express API<br/>(Port 4000)"]
+    API -->|"Mongoose ODM"| DB[("MongoDB<br/>(Port 27017)")]
+    API -->|"Internal HTTP +<br/>X-Internal-Service-Key"| AI["Python Flask AI Service<br/>(Port 5001)"]
+    API -->|"Mapbox Directions API"| Mapbox["Mapbox Platform"]
+    Browser -->|"Mapbox Streets GL JS<br/>(Public pk. token)"| Mapbox
+```
+
+- **Browser:** Communicates only with the Node.js Express API (`/api`) and Mapbox public map tiles/styles. Never connects directly to the Flask AI service or receives internal service secrets.
+- **Node.js Express API:** Handles authentication, multi-tenant isolation, RBAC permissions, business validation, ledger integrity, PDF/CSV generation, and Mapbox Directions routing.
+- **MongoDB:** Persists users, organizations, memberships, branches, ingredients, batches, stock movements, purchases, waste events, day closes, operating expenses, safety logs, audit logs, and Community Connect records.
+- **Python Flask AI Service:** Private internal service bound to loopback (`127.0.0.1:5001`) for descriptive analytics, waste clustering, and optional OCR helpers.
+
+---
+
+## Project Structure
 
 ```text
-React + TypeScript + Vite + Tailwind (Port 5173)
-             │
-             ▼
-Node.js + Express + TypeScript Main API (Port 4000) <───> MongoDB (Port 27017)
-             │
-   private internal HTTP
-    X-Internal-Service-Key
-             ▼
-Python + Flask AI/ML Microservice (Port 5001)
- (pandas / NumPy / scikit-learn advisory analytics)
+FreshLoop/
+├── ai-service/                 # Python Flask internal analytics & OCR microservice
+│   ├── app/
+│   │   ├── routes/             # health, insights, ocr endpoints
+│   │   ├── schemas/            # Pydantic validation schemas
+│   │   └── services/           # Pandas / NumPy / scikit-learn analytics
+│   ├── tests/                  # pytest test suite
+│   ├── requirements.txt
+│   └── run.py
+├── backend/                    # Node.js + Express + TypeScript API
+│   ├── src/
+│   │   ├── config/             # env validation, database connection, RBAC permissions
+│   │   ├── middleware/         # auth, org isolation, error handling, rate limiters
+│   │   ├── modules/            # Domain modules (auth, batches, community, intelligence,
+│   │   │                       #   ingredients, purchases, receiving, reports, safety,
+│   │   │                       #   sales, spot-counts, stock-movements, waste-events, etc.)
+│   │   └── utils/              # Demo data seeding & helpers
+│   ├── tests/                  # Vitest + Supertest integration & E2E tests
+│   └── package.json
+├── frontend/                   # React + TypeScript + Vite + Tailwind CSS client
+│   ├── src/
+│   │   ├── app/                # Router & application shell
+│   │   ├── components/         # UI primitives, layout, Community Connect map & timeline
+│   │   ├── features/auth/      # AuthContext & protected routes
+│   │   ├── lib/                # API client, navigation config, formatters
+│   │   ├── pages/              # Restaurant pages & NGO portal pages (pages/ngo/)
+│   │   └── test/               # Vitest + Testing Library component tests
+│   └── package.json
+├── .env.example                # Safe environment variable template
+├── package.json                # Root workspace scripts (start, build, test, seed)
+├── start-freshloop.mjs         # Unified local launcher for API, Web, and AI service
+├── start-all.ps1               # Windows PowerShell launcher script
+└── start-all.bat               # Windows Command Prompt launcher script
 ```
 
-### Architectural Ownership Boundaries
-- **Browser:** Communicates exclusively with the Node.js API (`http://localhost:4000/api`). Never receives the internal AI secret or connects to Flask directly.
-- **Node.js Main API:** The sole public entry point. Governs all authentication, multi-tenant organization authorization, business validation, stock movement ledger integrity, audit logging, and database operations.
-- **Persistent MongoDB Database:** Stores organizations, users, memberships, ingredient catalogues, inventory batches, immutable stock movements, waste logs, and advisory insight runs.
-- **Python Flask AI Service:** Private internal microservice running deterministic descriptive analytics and trend clustering over validated historical records.
-
 ---
 
-## 2. Mandatory Food-Safety Guardrails
+## Installation and Setup (Windows)
 
-FreshLoop operates under strict, non-negotiable food-safety restrictions:
-1. **Never declares food safe or unsafe.**
-2. **Never predicts, alters, extends, or recommends changing expiry, use-by, best-before, or recorded dates.**
-3. **Displays operator-entered date labels exactly as recorded** on physical packaging by kitchen staff.
-4. **Reminders are procedural review prompts**, never food safety determinations or certifications.
-5. **Advisory AI outputs are descriptive only**, disclose their evidence, acknowledge sample limitations, and require responsible human operator confirmation.
-6. **No autonomous actions** (no automatic purchasing, discard, donation, or transfer orders).
+### Prerequisites
+- **Node.js** (v18+ or v20+ recommended) and **npm**
+- **MongoDB** (Community Server running locally on port `27017`, or a MongoDB Atlas URI)
+- **Python** (3.10+ recommended) with `pip`
+- *(Optional)* A **Mapbox** public access token (`pk.`) for interactive 3D Mapbox Streets and road routing
 
----
-
-## 3. Demo Workspace Credentials & Sample Data Reference
-
-A realistic, interconnected demo restaurant workspace (**Green Valley Bistro [Sample Kitchen]**) is seeded into MongoDB (`mongodb://127.0.0.1:27017/freshloop`, stored in `E:\FreshLoop\data\db`).
-
-### One-Click Demo Access
-Open [http://localhost:5173/login](http://localhost:5173/login) and click **Explore Green Valley Bistro Demo**, or sign in with any of the role accounts below:
-
-| Role | Name | Email | Password |
-|------|------|-------|----------|
-| **Owner** | Chef Gordon [Demo] | `demo@freshloop.io` | `[REDACTED_DEMO_PASSWORD]` |
-| **Manager** | Meera Nair [Demo Manager] | `manager.demo@freshloop.io` | `[REDACTED_DEMO_PASSWORD]` |
-| **Kitchen Staff** | Rohan Verma [Demo Chef] | `staff.demo@freshloop.io` | `[REDACTED_DEMO_PASSWORD]` |
-
-### Seeded Sample Dataset & Where It Lives
-- **Dataset Contents:** `20` ingredients, `5` fictional suppliers, `2` branches, `26` inventory batches (`21` active, `5` depleted), `82` stock movements, `16` food waste events, `1` recipe mapping, and `3` pre-computed advisory insights.
-- **Seed Logic:** `backend/src/utils/seedHelper.ts` (`seedOrganizationData`) and `backend/src/utils/seedDemoData.ts` (`npm --prefix backend run seed`).
-- **Demo APIs:** `POST /api/v1/auth/demo-login` (`backend/src/modules/auth/auth.routes.ts`) and `POST /api/v1/organizations/:orgId/seed-demo` (`backend/src/modules/organizations/organization.routes.ts`).
-- **UI Controls:** **Explore Green Valley Bistro Demo** (`frontend/src/pages/LoginPage.tsx`), **Load Sample Kitchen Data** (`frontend/src/pages/DashboardPage.tsx`), and **Reset Demo Data** (`frontend/src/components/layout/AppLayout.tsx`).
-
-*You can also click **"Get Started"** to create a fresh, isolated workspace for your own restaurant.*
-
----
-
-## 4. Beginner-Friendly Windows Setup & Startup Guide
-
-You can launch all services in 1 click using the provided launcher scripts, or open separate terminal windows.
-
-### Option A: One-Click Startup (Recommended)
-
-#### Using Windows PowerShell:
+### 1. Clone the Repository
 ```powershell
-cd E:\FreshLoop
-.\start-all.ps1
+git clone https://github.com/vdeepika292007-gif/FreshLoop.git
+cd FreshLoop
 ```
 
-#### Using Windows Command Prompt or File Explorer:
-Double-click `start-all.bat` in `E:\FreshLoop`, or run:
-```cmd
-cd E:\FreshLoop
-start-all.bat
+### 2. Install Dependencies
+Install root, backend, frontend, and Python AI service dependencies:
+```powershell
+npm install
+npm --prefix backend install
+npm --prefix frontend install
+pip install -r ai-service/requirements.txt
 ```
-*This launches MongoDB, the Python Flask AI service, the Node.js Express API, and the Vite React frontend in separate windows.*
+
+### 3. Configure Environment Variables
+Copy `.env.example` to `.env` in the repository root and update the values for your local environment:
+```powershell
+Copy-Item .env.example .env
+```
+If running the AI service with its own local `.env`, also ensure `INTERNAL_SERVICE_SECRET` matches `AI_SERVICE_SECRET`.
+
+### 4. Start MongoDB
+Ensure your local MongoDB instance is running on `127.0.0.1:27017` (pointing to your chosen `--dbpath`, or running as a Windows service).
+
+### 5. Start the Application
+You can start the backend, frontend, and AI service together from the root directory:
+```powershell
+npm start
+```
+*(Runs `node start-freshloop.mjs`.)*
+
+Or start each service in separate PowerShell terminals:
+
+```powershell
+# Terminal 1 — Python Flask AI Service (Port 5001)
+npm run dev:ai
+
+# Terminal 2 — Node.js Express Backend (Port 4000)
+npm run dev:backend
+
+# Terminal 3 — React + Vite Frontend (Port 5173)
+npm run dev:frontend
+```
+
+*(Optional)* Seed the sample demo workspace:
+```powershell
+npm run seed
+```
+
+Once running:
+- **Frontend:** `http://localhost:5173`
+- **Backend Health:** `http://localhost:4000/api/health`
+- **AI Service Health:** `http://127.0.0.1:5001/health`
 
 ---
 
-### Option B: Manual Windows PowerShell Launch (Step-by-Step)
+## Environment Variables
 
-Open 4 separate Windows PowerShell terminals:
+Configure these variables in your local `.env` file (never commit `.env` or real secrets to version control):
 
-#### Terminal 1 — MongoDB:
-```powershell
-& "C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe" --dbpath "E:\FreshLoop\data\db" --bind_ip 127.0.0.1
-```
-*MongoDB starts on port `27017` with persistent data saved in `E:\FreshLoop\data\db`.*
-
-#### Terminal 2 — Python Flask AI Service:
-```powershell
-cd E:\FreshLoop
-python ai-service/run.py
-```
-*AI microservice starts on `http://127.0.0.1:5001` (Health check: `http://127.0.0.1:5001/api/v1/health`).*
-
-#### Terminal 3 — Node.js Express API:
-```powershell
-cd E:\FreshLoop\backend
-npm run dev
-```
-*(Optional: Run `npm run seed` beforehand to populate demo data).*  
-*API server starts on `http://localhost:4000` (Health check: `http://localhost:4000/api/health`).*
-
-#### Terminal 4 — React Vite Frontend:
-```powershell
-cd E:\FreshLoop\frontend
-npm run dev
-```
-*Frontend opens at `http://localhost:5173` (or `http://localhost:5174` if 5173 is busy — now fully supported via dynamic CORS and reverse proxy).*
+| Variable | Description | Example / Default |
+|---|---|---|
+| `NODE_ENV` | Runtime environment (`development`, `production`, `test`) | `development` |
+| `PORT` | Backend Express server port | `4000` |
+| `FRONTEND_URL` | Allowed CORS origin for the React frontend | `http://localhost:5173` |
+| `MONGODB_URI` | MongoDB connection string | `mongodb://127.0.0.1:27017/freshloop` |
+| `JWT_SECRET` | Secret for signing auth JWTs (32+ chars in production) | `replace_with_unique_32_char_secret` |
+| `JWT_EXPIRES_IN` | JWT expiration duration | `7d` |
+| `COOKIE_SECRET` | Secret for signing HTTP cookies (32+ chars in production) | `replace_with_unique_32_char_secret` |
+| `ENABLE_DEMO` | Enables demo login & simulated demo tracking | `true` |
+| `DEMO_PASSWORD` | Optional local password override for seeded demo users | *(leave unset or set locally)* |
+| `UPLOAD_DIR` | Private directory for uploaded files | `./uploads` |
+| `AI_SERVICE_URL` | Internal Flask AI service URL | `http://127.0.0.1:5001` |
+| `AI_SERVICE_SECRET` | Shared secret between Node.js and Flask (`X-Internal-Service-Key`) | `replace_with_unique_32_char_secret` |
+| `INTERNAL_SERVICE_SECRET` | Flask-side matching key for `AI_SERVICE_SECRET` | `replace_with_unique_32_char_secret` |
+| `AI_SERVICE_TIMEOUT_MS` | Timeout for internal AI requests (ms) | `8000` |
+| `ENABLE_LLM_OCR` | Optional Gemini-assisted invoice structuring (`true`/`false`) | `false` |
+| `GEMINI_API_KEY` | Optional Gemini API key (only used if `ENABLE_LLM_OCR=true`) | *(empty by default)* |
+| `ROUTING_PROVIDER` | Route provider (`none`, `mapbox`, or `osrm`) | `none` |
+| `MAPBOX_ACCESS_TOKEN` | Public Mapbox token (`pk.`) for Directions API & Mapbox GL map | *(empty by default)* |
+| `VITE_MAPBOX_ACCESS_TOKEN` | Optional frontend-only Vite Mapbox token override | *(optional)* |
+| `OSRM_BASE_URL` | Optional OSRM server URL if `ROUTING_PROVIDER=osrm` | *(empty by default)* |
+| `FLASK_RUN_HOST` | Host interface for Flask AI service | `127.0.0.1` |
+| `FLASK_RUN_PORT` | Port for Flask AI service | `5001` |
 
 ---
 
-### Option C: Manual Windows Command Prompt (`cmd.exe`) Launch
+## Testing and Build Verification
 
-Open 4 separate Command Prompt windows:
+FreshLoop includes automated tests across the backend, frontend, and Python AI service, plus TypeScript and Vite production builds.
 
-#### Window 1 (MongoDB):
-```cmd
-"C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe" --dbpath "E:\FreshLoop\data\db" --bind_ip 127.0.0.1
-```
+### Run Automated Tests
+```powershell
+# Backend integration & E2E tests (Vitest + Supertest, requires MongoDB)
+npm run test:backend
 
-#### Window 2 (AI Service):
-```cmd
-cd E:\FreshLoop
-python ai-service/run.py
-```
+# Frontend component tests (Vitest + Testing Library)
+npm run test:frontend
 
-#### Window 3 (Backend API):
-```cmd
-cd E:\FreshLoop\backend
-npm run dev
-```
+# Python AI service tests (pytest)
+npm run test:ai
 
-#### Window 4 (Frontend):
-```cmd
-cd E:\FreshLoop\frontend
-npm run dev
-```
-
----
-
-## 5. Automated Testing Suites
-
-FreshLoop includes automated tests across backend, AI service, and frontend:
-
-### Run Backend Integration & E2E Tests (44 Tests across 8 Suites)
-```cmd
-cd E:\FreshLoop\backend
-npm test
-```
-*Covers health endpoints, user signup/login, multi-tenant isolation, role hierarchy (owner/admin/manager/staff/viewer), ingredient catalogue, atomic stock receiving & decrements, cycle count adjustments, waste tracking, recorded-date alert queues, reports aggregation, and advisory AI integration.*
-
-### Run Python AI Service Tests (7 Tests)
-```cmd
-cd E:\FreshLoop
-pytest
-```
-*Covers Pydantic schema validation, unauthorized access denial, sparse data baseline detection, rich waste pattern clustering, and food-safety disclaimer enforcement.*
-
-### Run Frontend Component Tests
-```cmd
-cd E:\FreshLoop\frontend
+# Run all suites sequentially
 npm test
 ```
 
-### Production Build Verification
-```cmd
+### Run Production Builds
+```powershell
+# Compile backend TypeScript and build frontend Vite bundle
 npm run build
 ```
-*(Compiles backend TypeScript to `/dist` and bundles optimized frontend assets via Vite).*
+
+*(Note: No tests or builds were executed during this documentation-only update; run the commands above locally to verify your environment.)*
 
 ---
 
-## 6. Product Modules Summary
+## Demo and Usage
 
-1. **Public Landing Page & Auth:** Registration, password hashing, session tokens, and multi-organization switching.
-2. **Organization Management:** Role-based access control, teammate invitations, and custom date reminder window settings.
-3. **Ingredient Catalogue:** Searchable food master list with strict base units, categories, and storage notes.
-4. **Inventory Batches:** Lot tracking with locations, remaining stock balances, and physical packaging date labels.
-5. **Stock Movement Ledger:** Append-only ledger recording all receipts, usages, adjustments, and waste deductions.
-6. **Waste Tracking:** Category classification (Spoilage, Trim, Plate Waste, Overproduction) linked to batch balances.
-7. **Date Review Queue:** Procedural review queues flagging overdue and upcoming batches without altering dates.
-8. **Dashboard & Analytics:** Real database-derived totals, Recharts visualizations, and live activity feeds.
-9. **Reports & Exports:** Filtered summaries and one-click CSV downloads for audits.
-10. **Advisory AI Insights:** Statistical pattern detection across waste logs, stock velocity, and operator-recorded dates.
+When `ENABLE_DEMO=true` in local development, FreshLoop provides one-click demo access on the login page (`/login`) without needing to manually create accounts:
+- **Restaurant / Hotel Demo:** Explore **Green Valley Bistro [Sample Kitchen]** (plus linked sample Hotel and Cafe workspaces) with pre-populated ingredients, batches, stock movements, waste events, purchases, day closes, and Business Intelligence analytics.
+- **NGO Portal Demo:** Explore **Hope Community Kitchen [Sample NGO]** (verified) and a pending-verification NGO sample account to test food discovery, requests, pickups, and distribution records.
+- **Simulated Demo GPS:** For sample Community Connect listings and collections, demo mode provides a clearly labelled `DEMO GPS — SIMULATED LOCATION` route preview so the 3D Mapbox pickup tracking experience can be demonstrated without a second live GPS device. All demo data and simulated coordinates are strictly isolated from real registered workspaces.
 
 ---
 
-## 7. Environment Variables, Production Deployment & Backup Checklist
+## Screenshots
 
-### Environment Variables (`.env`)
-- `NODE_ENV`: `development` | `production` | `test`
-- `PORT`: Node.js API port (default `4000`)
-- `FRONTEND_URL`: Allowed frontend origin (e.g. `http://localhost:5173` or production domain)
-- `MONGODB_URI`: MongoDB connection string (default `mongodb://127.0.0.1:27017/freshloop`)
-- `JWT_SECRET`: Secret key for signing session JWTs (min 16 chars; use 32+ random chars in production)
-- `COOKIE_SECRET`: Secret key for signing cookies (min 16 chars)
-- `AI_SERVICE_URL`: Internal Flask AI service URL (default `http://127.0.0.1:5001`)
-- `AI_SERVICE_SECRET`: Shared internal key between Node.js and Flask (`X-Internal-Service-Key`; never expose to browser)
-- `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` *(Optional)*: Provision only when enabling external email notifications.
+> Add your actual application screenshots to `docs/screenshots/` and update the links below before final portfolio submission.
 
-### Production Deployment Steps
-1. Build backend & frontend: `npm run build`
-2. Set `NODE_ENV=production`, strong `JWT_SECRET`, `COOKIE_SECRET`, `AI_SERVICE_SECRET`, and managed `MONGODB_URI`.
-3. Keep Flask AI service bound to private loopback/internal VPC (`127.0.0.1:5001`) so only Node.js can reach it.
-4. Run Node.js API (`npm run start:backend`), Flask via WSGI/gunicorn (`python ai-service/run.py`), and serve `frontend/dist` behind HTTPS reverse proxy (Nginx/Cloudflare).
+| Screen | Preview |
+|---|---|
+| **Restaurant Dashboard** | `docs/screenshots/restaurant-dashboard.png` *(placeholder)* |
+| **Inventory & Batches** | `docs/screenshots/inventory-batches.png` *(placeholder)* |
+| **Community Connect** | `docs/screenshots/community-connect.png` *(placeholder)* |
+| **NGO Portal** | `docs/screenshots/ngo-portal.png` *(placeholder)* |
+| **Collection Tracking Map (Mapbox)** | `docs/screenshots/collection-tracking-map.png` *(placeholder)* |
+| **Business Performance & BI Dashboard** | `docs/screenshots/business-reporting-bi.png` *(placeholder)* |
 
-### Security & Backup Checklist
-- **Database Backups:** Schedule daily `mongodump --db freshloop --out E:\Backups\freshloop_YYYYMMDD` (or managed MongoDB Atlas snapshots).
-- **Restore Verification:** Test restores via `mongorestore --db freshloop <backup_dir>`.
-- **Access Control:** Keep `AI_SERVICE_SECRET`, `JWT_SECRET`, and `.env` out of version control.
-- **Audit Trail:** Review `GET /api/v1/audit` in Organization & Team for all member, branch, batch, and AI actions.
+---
 
-## 8. License
+## Future Scope
 
-Proprietary & Confidential — FreshLoop Platform. All Rights Reserved.
+The following items are proposed future enhancements and are **not** currently implemented:
+- Direct live POS integrations (architecture-ready adapter specification exists in `backend/src/services/posAdapter.ts`, with no live external POS credentials connected).
+- Historical daily inventory valuation snapshots to support multi-month inventory valuation trend lines.
+- Automated email/SMS/push notifications via configured SMTP/messaging providers.
+- Multi-currency and tax-localization support beyond INR (`₹`).
+- Cloud deployment scripts, CI/CD pipelines, and containerization (`Docker` / `docker-compose`).
+
+---
+
+## Project Information & License
+
+- **GitHub Repository:** [https://github.com/vdeepika292007-gif/FreshLoop](https://github.com/vdeepika292007-gif/FreshLoop)
+- **License:** No `LICENSE` file is currently included in the repository root (`package.json` specifies `"license": "UNLICENSED"`). Add an explicit license file before publishing or distributing externally.

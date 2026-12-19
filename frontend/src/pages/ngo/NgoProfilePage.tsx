@@ -14,6 +14,9 @@ export default function NgoProfilePage() {
   const [capacityKg, setCapacityKg] = useState('50');
   const [operatingHours, setOperatingHours] = useState('');
   const [phone, setPhone] = useState('');
+  const [contactPerson, setContactPerson] = useState('');
+  const [pickupAvailability, setPickupAvailability] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -28,6 +31,8 @@ export default function NgoProfilePage() {
         setCapacityKg(String(res.data.ngoProfile?.collectionCapacityKg || 50));
         setOperatingHours(res.data.ngoProfile?.operatingHours || '');
         setPhone(res.data.ngoProfile?.phone || '');
+        setContactPerson(res.data.ngoProfile?.contactPerson || '');
+        setPickupAvailability(res.data.ngoProfile?.pickupAvailability || '');
       })
       .catch((err) => setError(err.message || 'Failed to load profile'));
   }, []);
@@ -36,7 +41,9 @@ export default function NgoProfilePage() {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+    setSaving(true);
     try {
+      const parsedCapacity = Math.max(1, Number(capacityKg) || 1);
       await api.patch('/v1/community/ngo/profile', {
         location: {
           address,
@@ -44,14 +51,19 @@ export default function NgoProfilePage() {
           serviceAreas: serviceAreas.split(',').map((s) => s.trim()).filter(Boolean),
         },
         ngoProfile: {
-          collectionCapacityKg: Number(capacityKg),
+          collectionCapacityKg: parsedCapacity,
           operatingHours,
           phone,
+          contactPerson,
+          pickupAvailability,
         },
       });
+      setCapacityKg(String(parsedCapacity));
       setSuccess('Organisation profile updated.');
     } catch (err: any) {
       setError(err.message || 'Failed to update profile');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -80,12 +92,14 @@ export default function NgoProfilePage() {
               <Input label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
               <Input label="City" value={city} onChange={(e) => setCity(e.target.value)} />
               <Input label="Service Areas (comma separated)" value={serviceAreas} onChange={(e) => setServiceAreas(e.target.value)} />
+              <Input label="Contact Person" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} />
               <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-              <Input label="Collection Capacity (kg)" type="number" value={capacityKg} onChange={(e) => setCapacityKg(e.target.value)} />
+              <Input label="Collection Capacity (kg)" type="number" min="1" required value={capacityKg} onChange={(e) => setCapacityKg(e.target.value)} />
               <Input label="Operating Hours" value={operatingHours} onChange={(e) => setOperatingHours(e.target.value)} />
+              <Input label="Pickup Availability" value={pickupAvailability} onChange={(e) => setPickupAvailability(e.target.value)} placeholder="e.g. Daily 2 PM - 9 PM" />
             </div>
             <div className="flex justify-end">
-              <Button type="submit" size="sm">Save Profile</Button>
+              <Button type="submit" size="sm" isLoading={saving} disabled={saving}>Save Profile</Button>
             </div>
           </form>
         </CardContent>

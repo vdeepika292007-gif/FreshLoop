@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
+import axios from 'axios';
 import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 import { ensureGreenValleyDemoWorkspace } from '../src/utils/seedDemoData.js';
+import { MapboxRoutingProvider } from '../src/modules/community/routingProvider.js';
 
 const app = createApp();
 
@@ -98,7 +100,7 @@ describe('Phase 11: NGO Live GPS Sharing, Permission States & Participant Isolat
     const realRestSignup = await request(app).post('/api/v1/auth/signup').send({
       name: 'Real Owner',
       email: `real.rest.${Date.now()}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'FreshLoopTestOnly#2026',
       organizationName: `Real Kitchen ${Date.now()}`,
       organizationType: 'restaurant',
     });
@@ -193,5 +195,42 @@ describe('Phase 11: NGO Live GPS Sharing, Permission States & Participant Isolat
       .send({ collectedQuantity: 10 });
     expect(restConfirm.status).toBe(200);
     expect(restConfirm.body.data.tracking.isLocationSharingActive).toBe(false);
+  });
+
+  it('MapboxRoutingProvider parses Directions API route/ETA and falls back gracefully on error', async () => {
+    const spy = vi.spyOn(axios, 'get').mockResolvedValueOnce({
+      data: {
+        routes: [
+          {
+            distance: 2450,
+            duration: 420,
+            geometry: {
+              coordinates: [
+                [77.6387, 12.9612],
+                [77.6398, 12.9698],
+                [77.6408, 12.9784],
+              ],
+            },
+          },
+        ],
+      },
+    } as any);
+
+    const provider = new MapboxRoutingProvider('pk.test_token_123');
+    const ok = await provider.estimateRoute({ lat: 12.9612, lng: 77.6387 }, { lat: 12.9784, lng: 77.6408 });
+    expect(ok.provider).toBe('mapbox');
+    expect(ok.available).toBe(true);
+    expect(ok.distanceKm).toBe(2.45);
+    expect(ok.estimatedMinutes).toBe(7);
+    expect(ok.trafficAware).toBe(false);
+    expect(ok.polyline?.length).toBe(3);
+
+    spy.mockRejectedValueOnce(new Error('Network error'));
+    const fallback = await provider.estimateRoute({ lat: 12.9612, lng: 77.6387 }, { lat: 12.9784, lng: 77.6408 });
+    expect(fallback.available).toBe(false);
+    expect(fallback.estimatedMinutes).toBeNull();
+    expect(fallback.distanceKm).toBeGreaterThan(0);
+
+    spy.mockRestore();
   });
 });

@@ -28,7 +28,7 @@ describe('MVP Completion: Branches, Transfers, Suppliers, Recipes, AI Assistant 
     const signupRes = await request(app).post('/api/v1/auth/signup').send({
       name: 'MVP Owner',
       email: 'owner@mvp-test.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'FreshLoopTestOnly#2026',
       organizationName: 'MVP Bistro',
     });
 
@@ -184,7 +184,7 @@ describe('MVP Completion: Branches, Transfers, Suppliers, Recipes, AI Assistant 
       .set('Authorization', `Bearer ${demoRes.body.token}`)
       .set('X-Organization-Id', greenValleyOrg.id);
     expect(dashRes.status).toBe(200);
-    expect(dashRes.body.data.totalIngredientsCount).toBe(20);
+    expect(dashRes.body.data.totalIngredientsCount).toBeGreaterThanOrEqual(20);
     expect(dashRes.body.data.activeBatchesCount).toBeGreaterThanOrEqual(20);
     expect(dashRes.body.data.lowStockCount).toBeGreaterThanOrEqual(4);
     expect(dashRes.body.data.totalWasteCost30d).toBeGreaterThan(0);

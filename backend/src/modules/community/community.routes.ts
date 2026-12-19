@@ -18,8 +18,8 @@ import {
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../middleware/errorHandler.js';
 import { getAuthOrgId, getAuthUserId } from '../../utils/orgScope.js';
 import { logAuditEvent } from '../audit/AuditEvent.model.js';
-import { getRouteEstimate } from './routingProvider.js';
-import { buildDemoTrackingPayload } from './demoTracking.js';
+import { getRouteEstimate, getPublicMapboxToken } from './routingProvider.js';
+import { buildDemoTrackingPayload, buildDemoListingMapPreview } from './demoTracking.js';
 
 export const communityRouter = Router();
 const inFlightNgoRequests = new Set<string>();
@@ -47,6 +47,10 @@ const listingInputSchema = z.object({
   collectionInstructions: z.string().trim().optional().default(''),
   contactPerson: z.string().min(2).trim(),
   specialRequirements: z.string().trim().optional().default(''),
+  dietaryType: z.enum(['veg', 'non_veg', 'vegan', 'mixed']).optional().default('veg'),
+  allergens: z.string().trim().optional().default(''),
+  packaging: z.string().trim().optional().default(''),
+  qualityNotes: z.string().trim().optional().default(''),
   operatorReviewed: z.boolean().default(false),
   publishNow: z.boolean().default(false),
 });
@@ -701,16 +705,24 @@ communityRouter.patch(
         throw new BadRequestError('Only approved requests can be scheduled');
       }
 
-      requestDoc.scheduledPickupTime = new Date(body.scheduledPickupTime);
+      const nextTime = new Date(body.scheduledPickupTime);
+      const isSameSchedule =
+        requestDoc.status === 'pickup_scheduled' &&
+        requestDoc.scheduledPickupTime?.getTime() === nextTime.getTime() &&
+        (!body.pickupInstructions || body.pickupInstructions === requestDoc.pickupInstructions);
+
+      requestDoc.scheduledPickupTime = nextTime;
       if (body.pickupInstructions) requestDoc.pickupInstructions = body.pickupInstructions;
       requestDoc.status = 'pickup_scheduled';
-      requestDoc.auditTrail.push({
-        status: 'pickup_scheduled',
-        actorId: userId,
-        actorOrgType: req.organization!.organizationType,
-        at: new Date(),
-        note: `Scheduled pickup for ${requestDoc.scheduledPickupTime.toISOString()}`,
-      });
+      if (!isSameSchedule) {
+        requestDoc.auditTrail.push({
+          status: 'pickup_scheduled',
+          actorId: userId,
+          actorOrgType: req.organization!.organizationType,
+          at: new Date(),
+          note: `Scheduled pickup for ${requestDoc.scheduledPickupTime.toISOString()}`,
+        });
+      }
       await requestDoc.save();
 
       await createUniqueNotification({
@@ -803,10 +815,15 @@ communityRouter.post(
 
       if (isPartial) {
         const diff = approvedQty - body.collectedQuantity;
-        await CommunityListingModel.updateOne(
+        const listing = await CommunityListingModel.findOneAndUpdate(
           { _id: requestDoc.listingId, organizationId: orgId },
-          { $inc: { quantityRemaining: diff } }
+          { $inc: { quantityRemaining: diff } },
+          { new: true }
         ).exec();
+        if (listing && listing.status === 'allocated') {
+          listing.status = 'partially_allocated';
+          await listing.save();
+        }
       } else {
         const listing = await CommunityListingModel.findById(requestDoc.listingId).exec();
         if (listing && listing.quantityRemaining <= 0) {
@@ -1202,6 +1219,13 @@ communityRouter.patch(
       const { id } = req.params;
       if (!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestError('Invalid request ID');
 
+      const body = z
+        .object({
+          reason: z.string().trim().optional().default(''),
+        })
+        .optional()
+        .parse(req.body);
+
       const requestDoc = await CommunityRequestModel.findOne({ _id: id, ngoOrgId }).exec();
       if (!requestDoc) throw new NotFoundError('Request not found in this organization');
 
@@ -1223,7 +1247,7 @@ communityRouter.patch(
         actorId: userId,
         actorOrgType: req.organization!.organizationType,
         at: new Date(),
-        note: 'Cancelled by NGO',
+        note: body?.reason ? `Cancelled by NGO: ${body.reason}` : 'Cancelled by NGO',
       });
       await requestDoc.save();
 
@@ -1297,16 +1321,18 @@ communityRouter.post(
         throw new BadRequestError('Collected quantity cannot exceed approved quantity');
       }
 
+      const wasRestConfirmed = Boolean(requestDoc.restaurantHandoverConfirmed);
+      const isPartial = body.collectedQuantity < approvedQty;
+
       requestDoc.ngoReceiptConfirmed = true;
       requestDoc.ngoConfirmedBy = userId;
       requestDoc.ngoConfirmedAt = new Date();
       requestDoc.collectedQuantity = body.collectedQuantity;
-      requestDoc.status =
-        body.collectedQuantity < approvedQty
-          ? 'partially_collected'
-          : requestDoc.restaurantHandoverConfirmed
-          ? 'completed'
-          : 'collected';
+      requestDoc.status = isPartial
+        ? 'partially_collected'
+        : wasRestConfirmed
+        ? 'completed'
+        : 'collected';
 
       if (requestDoc.tracking?.isLocationSharingActive) {
         requestDoc.tracking.isLocationSharingActive = false;
@@ -1321,6 +1347,27 @@ communityRouter.post(
         note: `NGO confirmed receipt of ${body.collectedQuantity} ${requestDoc.unit}`,
       });
       await requestDoc.save();
+
+      if (!wasRestConfirmed) {
+        if (isPartial) {
+          const diff = approvedQty - body.collectedQuantity;
+          const listing = await CommunityListingModel.findByIdAndUpdate(
+            requestDoc.listingId,
+            { $inc: { quantityRemaining: diff } },
+            { new: true }
+          ).exec();
+          if (listing && listing.status === 'allocated') {
+            listing.status = 'partially_allocated';
+            await listing.save();
+          }
+        } else {
+          const listing = await CommunityListingModel.findById(requestDoc.listingId).exec();
+          if (listing && listing.quantityRemaining <= 0) {
+            listing.status = 'completed';
+            await listing.save();
+          }
+        }
+      }
 
       await createUniqueNotification({
         organizationId: requestDoc.restaurantOrgId,
@@ -1467,8 +1514,20 @@ communityRouter.patch(
 
       const org = await OrganizationModel.findById(orgId).exec();
       if (!org) throw new NotFoundError('Organization not found');
-      if (body.location) org.location = { ...(org.location || {}), ...body.location };
-      if (body.ngoProfile) org.ngoProfile = { ...(org.ngoProfile || {}), ...body.ngoProfile };
+      if (body.location) {
+        for (const [k, v] of Object.entries(body.location)) {
+          if (v !== undefined) {
+            org.set(`location.${k}`, v);
+          }
+        }
+      }
+      if (body.ngoProfile) {
+        for (const [k, v] of Object.entries(body.ngoProfile)) {
+          if (v !== undefined) {
+            org.set(`ngoProfile.${k}`, v);
+          }
+        }
+      }
       await org.save();
 
       res.json({
@@ -1574,21 +1633,6 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
     ]);
 
     const obj = requestDoc.toObject();
-    const restCoords = listing?.pickupLocation?.coordinates;
-    const ngoCoords = obj.tracking?.isLocationSharingActive ? obj.tracking?.latestLocation : undefined;
-    const routeInfo =
-      restCoords &&
-      ngoCoords &&
-      typeof restCoords.lat === 'number' &&
-      typeof restCoords.lng === 'number' &&
-      typeof ngoCoords.lat === 'number' &&
-      typeof ngoCoords.lng === 'number'
-        ? await getRouteEstimate(
-            { lat: ngoCoords.lat, lng: ngoCoords.lng },
-            { lat: restCoords.lat, lng: restCoords.lng }
-          )
-        : null;
-
     const demoTracking = buildDemoTrackingPayload({
       restaurantOrg,
       ngoOrg,
@@ -1605,6 +1649,27 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
       isRealGpsActive: Boolean(obj.tracking?.isLocationSharingActive),
     });
 
+    const restCoords =
+      listing?.pickupLocation?.coordinates ??
+      (demoTracking?.enabled ? demoTracking.restaurantCoords : undefined);
+    const ngoCoords = obj.tracking?.isLocationSharingActive
+      ? obj.tracking?.latestLocation
+      : demoTracking?.enabled
+      ? demoTracking.ngoStartCoords
+      : undefined;
+    const routeInfo =
+      restCoords &&
+      ngoCoords &&
+      typeof restCoords.lat === 'number' &&
+      typeof restCoords.lng === 'number' &&
+      typeof ngoCoords.lat === 'number' &&
+      typeof ngoCoords.lng === 'number'
+        ? await getRouteEstimate(
+            { lat: ngoCoords.lat, lng: ngoCoords.lng },
+            { lat: restCoords.lat, lng: restCoords.lng }
+          )
+        : null;
+
     res.json({
       success: true,
       data: {
@@ -1612,6 +1677,7 @@ communityRouter.get('/collections/:id', async (req: Request, res: Response, next
         id: obj._id,
         locationFreshness,
         routeInfo,
+        mapboxPublicToken: getPublicMapboxToken(),
         demoTracking,
         ngoDestination: ngoOrg?.location
           ? {
@@ -1662,12 +1728,36 @@ communityRouter.patch(
       const requestDoc = await CommunityRequestModel.findOne({ _id: id, ngoOrgId }).exec();
       if (!requestDoc) throw new NotFoundError('Collection request not found in this organization');
 
+      const STAGE_ORDER = [
+        'approved',
+        'pickup_scheduled',
+        'ngo_preparing',
+        'en_route',
+        'arrived',
+        'handover_in_progress',
+      ] as const;
+
       if (
-        !['approved', 'pickup_scheduled', 'ngo_preparing', 'en_route', 'arrived', 'handover_in_progress'].includes(
-          requestDoc.status
-        )
+        !STAGE_ORDER.includes(requestDoc.status as (typeof STAGE_ORDER)[number])
       ) {
         throw new BadRequestError(`Cannot update stage when collection is '${requestDoc.status}'`);
+      }
+
+      if (requestDoc.status === body.stage) {
+        res.json({
+          success: true,
+          duplicateIgnored: true,
+          data: { ...requestDoc.toObject(), id: requestDoc._id },
+        });
+        return;
+      }
+
+      const currentStagePos = STAGE_ORDER.indexOf(requestDoc.status as (typeof STAGE_ORDER)[number]);
+      const nextStagePos = STAGE_ORDER.indexOf(body.stage);
+      if (nextStagePos < currentStagePos) {
+        throw new BadRequestError(
+          `Cannot move collection stage backwards from '${requestDoc.status}' to '${body.stage}'`
+        );
       }
 
       requestDoc.status = body.stage;
@@ -2037,3 +2127,60 @@ communityRouter.patch(
     }
   }
 );
+
+// Instant Demo Mapbox Preview for any demo listing (no NGO/restaurant approval wait required)
+communityRouter.get('/demo-map-preview/:listingId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { listingId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(listingId)) {
+      throw new BadRequestError('Invalid listing ID');
+    }
+    const listing = await CommunityListingModel.findById(listingId).lean().exec();
+    if (!listing) {
+      throw new NotFoundError('Listing not found');
+    }
+    const restaurantOrg = await OrganizationModel.findById(listing.organizationId)
+      .select('name slug')
+      .lean()
+      .exec();
+
+    const demoTracking = buildDemoListingMapPreview({
+      restaurantOrg,
+      restaurantName: restaurantOrg?.name || 'Sample Kitchen',
+      pickupAddress: [
+        listing.pickupLocation?.address,
+        listing.pickupLocation?.area,
+        listing.pickupLocation?.city,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    });
+
+    if (!demoTracking) {
+      throw new ForbiddenError('Instant map preview is only available for sample/demo listings');
+    }
+
+    const restCoords = listing.pickupLocation?.coordinates ?? demoTracking.restaurantCoords;
+    const ngoCoords = demoTracking.ngoStartCoords;
+    const routeInfo = await getRouteEstimate(
+      { lat: ngoCoords.lat, lng: ngoCoords.lng },
+      { lat: restCoords.lat, lng: restCoords.lng }
+    );
+
+    res.json({
+      success: true,
+      data: {
+        listingId: listing._id,
+        foodName: listing.foodName,
+        restaurantName: demoTracking.restaurantName,
+        ngoName: demoTracking.ngoName,
+        pickupLocation: listing.pickupLocation,
+        demoTracking,
+        routeInfo,
+        mapboxPublicToken: getPublicMapboxToken(),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});

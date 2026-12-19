@@ -8,16 +8,19 @@ import { Alert } from '../components/ui/Alert';
 import { PageHeader } from '../components/ui/PageHeader';
 import { WorkflowStepper } from '../components/ui/WorkflowStepper';
 import { useAuth } from '../features/auth/AuthContext';
-import { api } from '../lib/api';
+import { api, downloadAuthorizedFile } from '../lib/api';
 import { formatCurrency } from '../lib/format';
 import { WasteEvent, Ingredient, InventoryBatch } from '../lib/types';
 
 const WASTE_REASONS = [
   'Spoilage',
+  'Expiry',
   'Preparation Waste',
   'Plate Waste',
+  'Plate Leftovers',
   'Overproduction',
   'Damage / Spill',
+  'Damaged Delivery',
   'Quality Review',
   'Other',
 ];
@@ -126,20 +129,15 @@ export default function WasteEventsPage() {
     (b) => b.ingredientId === formData.ingredientId
   );
 
-  const handleExportCSV = () => {
-    if (wasteEvents.length === 0) return;
-    const headers = ['Event ID,Ingredient,Reason,Quantity,Unit,Batch Lot,Notes,Operator,Recorded At'];
-    const rows = wasteEvents.map((w) =>
-      `"${w.id}","${w.ingredientName || ''}","${w.reason}",${w.quantity},"${w.unit}","${w.batchNumber || 'Unassigned'}","${(w.notes || '').replace(/"/g, '""')}","${w.actorName || ''}","${w.recordedAt}"`
-    );
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `freshloop-waste-log-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportCSV = async () => {
+    try {
+      await downloadAuthorizedFile(
+        '/v1/reports/export/waste.csv',
+        `freshloop-waste-log-${new Date().toISOString().slice(0, 10)}.csv`
+      );
+    } catch (err: any) {
+      setError(err.message || 'Failed to export waste CSV');
+    }
   };
 
   return (

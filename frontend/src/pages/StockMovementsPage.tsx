@@ -8,6 +8,7 @@ import { Alert } from '../components/ui/Alert';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { StockMovement } from '../lib/types';
+import { formatMovementSignedQuantity, getMovementSign } from '../lib/format';
 
 export default function StockMovementsPage() {
   const { activeOrg } = useAuth();
@@ -208,8 +209,12 @@ export default function StockMovementsPage() {
                     <td className="py-3 px-4 font-mono text-xs text-forest-700">
                       {m.batchNumber || 'N/A'}
                     </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-xs text-charcoal-900">
-                      {m.type === 'receive' ? '+' : '-'}{m.quantity} {m.unit}
+                    <td
+                      className={`py-3 px-4 font-mono font-semibold text-xs ${
+                        getMovementSign(m) === '+' ? 'text-emerald-700' : 'text-charcoal-900'
+                      }`}
+                    >
+                      {formatMovementSignedQuantity(m)}
                     </td>
                     <td className="py-3 px-4 text-xs text-charcoal-600 max-w-xs truncate">
                       {m.reason}

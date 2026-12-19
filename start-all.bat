@@ -1,4 +1,4 @@
 @echo off
-cd /d E:\FreshLoop
+cd /d "%~dp0"
 node start-freshloop.mjs
 pause

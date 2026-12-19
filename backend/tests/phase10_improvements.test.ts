@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
+import { env } from '../src/config/env.js';
 import { ensureGreenValleyDemoWorkspace } from '../src/utils/seedDemoData.js';
 import { IngredientModel } from '../src/modules/ingredients/Ingredient.model.js';
 import { InventoryBatchModel } from '../src/modules/batches/Batch.model.js';
@@ -196,9 +197,14 @@ describe('Phase 10: Smart Batch Search, Duplicate NGO Guard, RouteInfo & Monthly
       .set('X-Organization-Id', ownerOrgId);
     expect(tracking.status).toBe(200);
     expect(tracking.body.data.routeInfo).toBeTruthy();
-    expect(tracking.body.data.routeInfo.available).toBe(false);
-    expect(tracking.body.data.routeInfo.estimatedMinutes).toBeNull();
-    expect(tracking.body.data.routeInfo.trafficAware).toBe(false);
+    if (env.ROUTING_PROVIDER === 'mapbox' && env.MAPBOX_ACCESS_TOKEN) {
+      expect(tracking.body.data.routeInfo.provider).toBe('mapbox');
+      expect(typeof tracking.body.data.routeInfo.available).toBe('boolean');
+    } else {
+      expect(tracking.body.data.routeInfo.available).toBe(false);
+      expect(tracking.body.data.routeInfo.estimatedMinutes).toBeNull();
+      expect(tracking.body.data.routeInfo.trafficAware).toBe(false);
+    }
   });
 
   it('3. Monthly Business Performance enforces permissions, records expenses without double counting, and builds valid PDF', async () => {

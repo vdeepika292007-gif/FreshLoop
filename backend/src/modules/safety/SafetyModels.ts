@@ -29,6 +29,7 @@ export const EquipmentModel = mongoose.model<IEquipment>('Equipment', EquipmentS
 
 export interface ITemperatureLog extends Document {
   organizationId: mongoose.Types.ObjectId;
+  branchId?: mongoose.Types.ObjectId;
   equipmentId: mongoose.Types.ObjectId;
   equipmentName: string;
   tempC: number;
@@ -41,6 +42,7 @@ export interface ITemperatureLog extends Document {
 const TemperatureLogSchema = new Schema<ITemperatureLog>(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+    branchId: { type: Schema.Types.ObjectId, ref: 'Branch', index: true },
     equipmentId: { type: Schema.Types.ObjectId, ref: 'Equipment', required: true, index: true },
     equipmentName: { type: String, required: true },
     tempC: { type: Number, required: true },
@@ -56,6 +58,7 @@ export const TemperatureLogModel = mongoose.model<ITemperatureLog>('TemperatureL
 
 export interface IHoldTimer extends Document {
   organizationId: mongoose.Types.ObjectId;
+  branchId?: mongoose.Types.ObjectId;
   itemName: string;
   durationMinutes: number;
   startedAt: Date;
@@ -68,6 +71,7 @@ export interface IHoldTimer extends Document {
 const HoldTimerSchema = new Schema<IHoldTimer>(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+    branchId: { type: Schema.Types.ObjectId, ref: 'Branch', index: true },
     itemName: { type: String, required: true, trim: true },
     durationMinutes: { type: Number, required: true, min: 1 },
     startedAt: { type: Date, default: Date.now },

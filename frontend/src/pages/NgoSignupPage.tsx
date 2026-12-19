@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { HeartHandshake } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { HeartHandshake, Sparkles, MapPin } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
@@ -9,7 +9,8 @@ import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 
 export default function NgoSignupPage() {
-  const { signup } = useAuth();
+  const { signup, login } = useAuth();
+  const navigate = useNavigate();
   const [organizationName, setOrganizationName] = useState('');
   const [organizationType, setOrganizationType] = useState<'ngo' | 'community_org'>('ngo');
   const [registrationNumber, setRegistrationNumber] = useState('');
@@ -24,7 +25,24 @@ export default function NgoSignupPage() {
   const [collectionCapacityKg, setCollectionCapacityKg] = useState('50');
   const [operatingHours, setOperatingHours] = useState('08:00 - 21:00');
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<'ngo' | 'restaurant' | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handleLaunchDemo = async (persona: 'ngo_verified' | 'restaurant_owner', targetRoute: string) => {
+    setError(null);
+    setDemoLoading(persona === 'ngo_verified' ? 'ngo' : 'restaurant');
+    try {
+      const res = await api.post<{ user: any; organizations: any[] }>('/v1/auth/demo-login', {
+        persona,
+      });
+      login(res.user, res.organizations);
+      navigate(targetRoute);
+    } catch (err: any) {
+      setError(err.message || 'Unable to launch demo account right now.');
+    } finally {
+      setDemoLoading(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +127,58 @@ export default function NgoSignupPage() {
               Already registered?{' '}
               <Link to="/login" className="font-semibold text-forest-700 hover:underline">Sign In</Link>
             </p>
+          </div>
+
+          {/* Linked Demo Credentials & GPS Testing Shortcut */}
+          <div className="mt-6 pt-5 border-t border-gray-200 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-forest-900">
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Quick Demo Access &amp; Linked GPS Walkthrough</span>
+            </div>
+
+            <div className="p-3 rounded-lg bg-forest-50/70 border border-forest-200 text-xs text-forest-900 space-y-1.5">
+              <p>
+                <strong>Verified NGO Demo:</strong> Hope Community Kitchen [Sample NGO] (
+                <span className="font-mono">ngo.demo@freshloop.io</span>)
+              </p>
+              <p>
+                <strong>Linked Restaurant Demo:</strong> Green Valley Bistro [Sample Kitchen] (
+                <span className="font-mono">demo@freshloop.io</span>)
+              </p>
+              <p className="text-[11px] text-forest-800 flex items-start gap-1.5 pt-1">
+                <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
+                  Both demo workspaces share active pickups (such as <em>Tandoori Roti &amp; Sabzi Packs</em> and{' '}
+                  <em>Paneer Meal Boxes</em>). Open either portal below and click <strong>Live Tracking</strong> /{' '}
+                  <strong>Track &amp; Handover</strong> to see the Mapbox route and animated food truck. (Tip: to keep both portals open side-by-side, open one in an Incognito/Private window.)
+                </span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                className="w-full"
+                isLoading={demoLoading === 'ngo'}
+                disabled={demoLoading !== null}
+                onClick={() => handleLaunchDemo('ngo_verified', '/ngo/pickups')}
+              >
+                Open NGO Demo (Pickups &amp; GPS)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                isLoading={demoLoading === 'restaurant'}
+                disabled={demoLoading !== null}
+                onClick={() => handleLaunchDemo('restaurant_owner', '/app/community')}
+              >
+                Open Restaurant Demo (Track)
+              </Button>
+            </div>
           </div>
         </div>
       </div>

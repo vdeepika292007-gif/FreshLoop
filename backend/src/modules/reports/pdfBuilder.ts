@@ -1,8 +1,17 @@
+export interface PdfBarItem {
+  label: string;
+  value: number;
+  valueText: string;
+  colorRgb?: [number, number, number];
+}
+
 export interface PdfLine {
   text: string;
   size?: number;
   bold?: boolean;
   spacingAfter?: number;
+  colorRgb?: [number, number, number];
+  barChart?: PdfBarItem[];
 }
 
 function escapePdfText(input: string): string {
@@ -47,6 +56,46 @@ export function buildPdfBuffer(lines: PdfLine[]): Buffer {
   let cursorY = topY;
 
   for (const item of lines) {
+    if (item.barChart && item.barChart.length > 0) {
+      const maxVal = Math.max(...item.barChart.map((b) => Math.abs(b.value)), 1);
+      const barAreaX = marginX + 165;
+      const barMaxW = 240;
+      const rowH = 16;
+
+      if (item.text) {
+        if (cursorY - 14 < bottomY) {
+          currentPage = [];
+          pages.push(currentPage);
+          cursorY = topY;
+        }
+        currentPage.push(
+          `BT /F2 10 Tf 0.08 0.33 0.18 rg 1 0 0 1 ${marginX} ${cursorY} Tm (${escapePdfText(item.text)}) Tj 0 0 0 rg ET`
+        );
+        cursorY -= 15;
+      }
+
+      for (const bar of item.barChart) {
+        if (cursorY - rowH < bottomY) {
+          currentPage = [];
+          pages.push(currentPage);
+          cursorY = topY;
+        }
+        const shortLabel = bar.label.length > 26 ? `${bar.label.slice(0, 24)}..` : bar.label;
+        const width = Math.max(4, Math.round((Math.abs(bar.value) / maxVal) * barMaxW));
+        const [r, g, b] = bar.colorRgb || [0.08, 0.5, 0.24];
+        currentPage.push(
+          `BT /F1 8.5 Tf 0.15 0.15 0.15 rg 1 0 0 1 ${marginX} ${cursorY} Tm (${escapePdfText(shortLabel)}) Tj ET`
+        );
+        currentPage.push(`${r} ${g} ${b} rg ${barAreaX} ${cursorY - 1} ${width} 9 re f 0 0 0 rg`);
+        currentPage.push(
+          `BT /F1 8.5 Tf 0.15 0.15 0.15 rg 1 0 0 1 ${barAreaX + width + 6} ${cursorY} Tm (${escapePdfText(bar.valueText)}) Tj ET`
+        );
+        cursorY -= rowH;
+      }
+      cursorY -= item.spacingAfter ?? 6;
+      continue;
+    }
+
     const fontSize = item.size ?? 10;
     const lineHeight = Math.round(fontSize * 1.45);
     const maxChars = Math.max(40, Math.floor((pageWidth - marginX * 2) / (fontSize * 0.52)));
@@ -59,8 +108,9 @@ export function buildPdfBuffer(lines: PdfLine[]): Buffer {
         cursorY = topY;
       }
       const fontName = item.bold ? '/F2' : '/F1';
+      const [cr, cg, cb] = item.colorRgb || [0, 0, 0];
       currentPage.push(
-        `BT ${fontName} ${fontSize} Tf 1 0 0 1 ${marginX} ${cursorY} Tm (${escapePdfText(wLine)}) Tj ET`
+        `BT ${fontName} ${fontSize} Tf ${cr} ${cg} ${cb} rg 1 0 0 1 ${marginX} ${cursorY} Tm (${escapePdfText(wLine)}) Tj 0 0 0 rg ET`
       );
       cursorY -= lineHeight;
     }

@@ -22,6 +22,7 @@ import { Alert } from '../components/ui/Alert';
 import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { InventoryBatch, Ingredient } from '../lib/types';
+import { formatMovementSignedQuantity, getMovementSign } from '../lib/format';
 import { StockWorkflowCards } from '../components/inventory/StockWorkflowCards';
 
 export default function BatchesPage() {
@@ -80,13 +81,28 @@ export default function BatchesPage() {
 
   const canManage = activeOrg?.role === 'owner' || activeOrg?.role === 'admin' || activeOrg?.role === 'manager';
 
+  const [highlightedBatchId, setHighlightedBatchId] = useState<string | null>(
+    () => searchParams.get('batchId')
+  );
+
   useEffect(() => {
-    if (searchParams.get('action') === 'receive') {
+    const action = searchParams.get('action');
+    const urlBatchId = searchParams.get('batchId');
+    const urlSearch = searchParams.get('search');
+
+    if (action === 'receive') {
       setIsReceiveModalOpen(true);
       searchParams.delete('action');
       setSearchParams(searchParams, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+    if (urlSearch && !search) {
+      setSearch(urlSearch);
+    }
+    if (urlBatchId && activeOrg) {
+      setHighlightedBatchId(urlBatchId);
+      handleOpenDetail({ id: urlBatchId } as InventoryBatch);
+    }
+  }, [searchParams, activeOrg?.id]);
 
   const fetchData = async () => {
     if (!activeOrg) return;
@@ -125,6 +141,7 @@ export default function BatchesPage() {
 
   const handleReceiveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!receiveData.receivedQuantity) return;
     if (!customIngredientMode && !receiveData.ingredientId) return;
     if (customIngredientMode && !customIngName.trim()) return;
@@ -409,7 +426,14 @@ export default function BatchesPage() {
                   const isLow = percentLeft <= 25 && batch.currentQuantity > 0;
 
                   return (
-                    <tr key={batch.id} className="hover:bg-gray-50/50">
+                    <tr
+                      key={batch.id}
+                      className={
+                        highlightedBatchId === batch.id
+                          ? 'bg-amber-50/80 ring-1 ring-inset ring-amber-300'
+                          : 'hover:bg-gray-50/50'
+                      }
+                    >
                       <td className="py-3.5 px-4 font-mono font-semibold text-xs text-forest-800">
                         {batch.batchNumber}
                       </td>
@@ -864,8 +888,12 @@ export default function BatchesPage() {
                         By {m.actorName} on {new Date(m.occurredAt).toLocaleString()}
                       </div>
                     </div>
-                    <div className="font-mono font-bold text-sm text-charcoal-900">
-                      {m.type === 'receive' ? '+' : '-'}{m.quantity} {m.unit}
+                    <div
+                      className={`font-mono font-bold text-sm ${
+                        getMovementSign(m) === '+' ? 'text-emerald-700' : 'text-charcoal-900'
+                      }`}
+                    >
+                      {formatMovementSignedQuantity(m)}
                     </div>
                   </div>
                 ))}

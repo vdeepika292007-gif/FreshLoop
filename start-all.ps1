@@ -1,2 +1,2 @@
-Set-Location E:\FreshLoop
+Set-Location $PSScriptRoot
 node start-freshloop.mjs

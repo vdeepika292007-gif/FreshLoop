@@ -2,8 +2,9 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 
-// Load root .env or backend/.env
+// Load backend/.env or root .env
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 dotenv.config();
 
 export const DEV_DEFAULT_SECRETS = {
@@ -41,6 +42,9 @@ const envSchema = z.object({
   ENABLE_DEMO: z.enum(['true', 'false']).optional(),
   DEMO_PASSWORD: z.string().optional(),
   UPLOAD_DIR: z.string().default(path.resolve(process.cwd(), 'uploads')),
+  ROUTING_PROVIDER: z.enum(['none', 'osrm', 'mapbox']).default('none'),
+  MAPBOX_ACCESS_TOKEN: z.string().optional(),
+  OSRM_BASE_URL: z.string().optional(),
 });
 
 export type EnvConfig = Omit<z.infer<typeof envSchema>, 'ENABLE_DEMO'> & {

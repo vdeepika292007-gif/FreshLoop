@@ -277,6 +277,17 @@ organizationRouter.post(
       const data = inviteMemberSchema.parse(req.body);
       const org = req.organization!;
 
+      // Check if a pending invitation already exists
+      const existingPendingInvite = await InvitationModel.findOne({
+        organizationId: org._id,
+        email: data.email,
+        status: 'pending',
+        expiresAt: { $gt: new Date() },
+      }).exec();
+      if (existingPendingInvite) {
+        throw new ConflictError('A pending invitation already exists for this email');
+      }
+
       // Check if target user already exists
       const targetUser = await UserModel.findOne({ email: data.email }).exec();
       if (targetUser) {
@@ -328,11 +339,96 @@ organizationRouter.post(
           id: invite._id,
           email: invite.email,
           role: invite.role,
+          status: invite.status,
           token: invite.token,
           expiresAt: invite.expiresAt,
           invitationLink: `/join?token=${invite.token}`,
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// 6b. List pending invitations
+organizationRouter.get(
+  '/:orgId/invites',
+  requireOrgMember,
+  requireRole(['owner', 'admin', 'manager']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const org = req.organization!;
+      const invites = await InvitationModel.find({
+        organizationId: org._id,
+        status: 'pending',
+      })
+        .populate('invitedBy', 'name email')
+        .sort({ createdAt: -1 })
+        .lean()
+        .exec();
+
+      res.json({
+        success: true,
+        data: invites.map((inv: any) => ({
+          id: inv._id,
+          email: inv.email,
+          role: inv.role,
+          status: inv.status,
+          expiresAt: inv.expiresAt,
+          createdAt: inv.createdAt,
+          invitedByName: inv.invitedBy?.name || 'Admin',
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// 6c. Cancel / revoke pending invitation
+organizationRouter.delete(
+  '/:orgId/invites/:inviteId',
+  requireOrgMember,
+  requireRole(['owner', 'admin']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const org = req.organization!;
+      const { inviteId } = req.params;
+      if (!mongoose.Types.ObjectId.isValid(inviteId)) {
+        throw new BadRequestError('Invalid invitation ID');
+      }
+
+      const invite = await InvitationModel.findOne({
+        _id: inviteId,
+        organizationId: org._id,
+      }).exec();
+      if (!invite) {
+        throw new NotFoundError('Invitation not found');
+      }
+
+      invite.status = 'revoked';
+      await invite.save();
+
+      const targetUser = await UserModel.findOne({ email: invite.email }).exec();
+      if (targetUser) {
+        await MembershipModel.deleteOne({
+          organizationId: org._id,
+          userId: targetUser._id,
+          status: 'invited',
+        }).exec();
+      }
+
+      await logAuditEvent({
+        organizationId: org._id,
+        actorId: req.user!._id,
+        action: 'INVITATION_REVOKED',
+        entityType: 'Invitation',
+        entityId: invite._id.toString(),
+        metadata: { email: invite.email },
+      });
+
+      res.json({ success: true, message: `Cancelled invitation for ${invite.email}` });
     } catch (error) {
       next(error);
     }

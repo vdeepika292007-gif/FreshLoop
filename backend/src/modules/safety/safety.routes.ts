@@ -58,7 +58,12 @@ safetyRouter.post('/equipment', requirePermission('safety:manage'), async (req: 
 safetyRouter.get('/temperatures', requirePermission('safety:view'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const orgId = getAuthOrgId(req);
-    const logs = await TemperatureLogModel.find({ organizationId: orgId }).sort({ recordedAt: -1 }).limit(100).lean().exec();
+    const rawBranchId = typeof req.query.branchId === 'string' ? req.query.branchId : undefined;
+    const filter: any = { organizationId: orgId };
+    if (rawBranchId && mongoose.Types.ObjectId.isValid(rawBranchId)) {
+      filter.branchId = rawBranchId;
+    }
+    const logs = await TemperatureLogModel.find(filter).sort({ recordedAt: -1 }).limit(100).lean().exec();
     res.json({ success: true, data: logs.map((l) => ({ ...l, id: l._id })) });
   } catch (error) {
     next(error);
@@ -84,6 +89,7 @@ safetyRouter.post('/temperatures', requirePermission('safety:log'), async (req: 
     const isBreach = body.tempC < eq.minTempC || body.tempC > eq.maxTempC;
     const log = await TemperatureLogModel.create({
       organizationId: orgId,
+      branchId: eq.branchId,
       equipmentId: eq._id,
       equipmentName: eq.name,
       tempC: body.tempC,
@@ -103,7 +109,12 @@ safetyRouter.post('/temperatures', requirePermission('safety:log'), async (req: 
 safetyRouter.get('/hold-timers', requirePermission('safety:view'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const orgId = getAuthOrgId(req);
-    const timers = await HoldTimerModel.find({ organizationId: orgId }).sort({ createdAt: -1 }).limit(50).lean().exec();
+    const rawBranchId = typeof req.query.branchId === 'string' ? req.query.branchId : undefined;
+    const filter: any = { organizationId: orgId };
+    if (rawBranchId && mongoose.Types.ObjectId.isValid(rawBranchId)) {
+      filter.branchId = rawBranchId;
+    }
+    const timers = await HoldTimerModel.find(filter).sort({ createdAt: -1 }).limit(50).lean().exec();
     res.json({
       success: true,
       data: timers.map((t) => ({ ...t, id: t._id })),

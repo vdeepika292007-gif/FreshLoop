@@ -39,6 +39,10 @@ export interface ICommunityListing extends Document {
   collectionInstructions: string;
   contactPerson: string;
   specialRequirements?: string;
+  dietaryType?: 'veg' | 'non_veg' | 'vegan' | 'mixed';
+  allergens?: string;
+  packaging?: string;
+  qualityNotes?: string;
   operatorReviewed: boolean;
   notifiedNgosCount?: number;
   status: CommunityListingStatus;
@@ -77,6 +81,10 @@ const CommunityListingSchema = new Schema<ICommunityListing>(
     collectionInstructions: { type: String, trim: true, default: '' },
     contactPerson: { type: String, required: true, trim: true },
     specialRequirements: { type: String, trim: true, default: '' },
+    dietaryType: { type: String, enum: ['veg', 'non_veg', 'vegan', 'mixed'], default: 'veg' },
+    allergens: { type: String, trim: true, default: '' },
+    packaging: { type: String, trim: true, default: '' },
+    qualityNotes: { type: String, trim: true, default: '' },
     operatorReviewed: { type: Boolean, default: false, required: true },
     notifiedNgosCount: { type: Number, default: 0 },
     status: {

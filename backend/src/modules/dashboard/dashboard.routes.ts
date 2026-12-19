@@ -358,11 +358,13 @@ dashboardRouter.get('/metrics', async (req: Request, res: Response, next: NextFu
         .exec(),
       TemperatureLogModel.countDocuments({
         organizationId: orgId,
+        ...branchMatch,
         isBreach: true,
         recordedAt: { $gte: twentyFourHoursAgo },
       }),
       HoldTimerModel.countDocuments({
         organizationId: orgId,
+        ...branchMatch,
         status: 'active',
         expiresAt: { $lt: now },
       }),

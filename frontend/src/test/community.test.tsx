@@ -192,4 +192,38 @@ describe('Phase 5: Community Connect & NGO Portal', () => {
     );
     expect(screen.getByText(/Location unavailable/i)).toBeInTheDocument();
   });
+
+  it('CollectionMap renders Mapbox road distance, ETA, and SVG polyline fallback when WebGL is unavailable', () => {
+    const { container } = render(
+      <CollectionMap
+        restaurantName="Green Valley Bistro"
+        ngoName="Hope Kitchen"
+        pickupLocation={{ address: '42 Rd', city: 'Bengaluru', coordinates: { lat: 12.9716, lng: 77.6412 } }}
+        mapboxToken="pk.test_token_for_jsdom_fallback"
+        routeInfo={{
+          provider: 'mapbox',
+          available: true,
+          distanceKm: 2.4,
+          estimatedMinutes: 8,
+          isApproximate: true,
+          trafficAware: false,
+          polyline: [
+            [12.9784, 77.6408],
+            [12.975, 77.641],
+            [12.9716, 77.6412],
+          ],
+        }}
+        tracking={{
+          isLocationSharingActive: true,
+          latestLocation: { lat: 12.9784, lng: 77.6408, accuracyMeters: 10, updatedAt: new Date().toISOString() },
+          distanceToRestaurantKm: 0.8,
+        }}
+        currentStatus="en_route"
+      />
+    );
+    expect(screen.getByText(/2\.4 km road distance/i)).toBeInTheDocument();
+    expect(screen.getByText(/Estimated Arrival: ~8 min/i)).toBeInTheDocument();
+    // In jsdom (no WebGL), it should gracefully fall back to SVG with the route polyline
+    expect(container.querySelector('polyline')).toBeTruthy();
+  });
 });

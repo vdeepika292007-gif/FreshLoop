@@ -30,6 +30,7 @@ import { useAuth } from '../features/auth/AuthContext';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { CollectionTimeline } from '../components/community/CollectionTimeline';
+import { CollectionMap } from '../components/community/CollectionMap';
 
 const TRACKER_STAGES = [
   'Food Published',
@@ -79,6 +80,10 @@ export default function CommunityConnectPage() {
   const [handlingInfo, setHandlingInfo] = useState('Bring food-grade insulated containers');
   const [collectionInstructions, setCollectionInstructions] = useState('Rear service gate');
   const [contactPerson, setContactPerson] = useState('');
+  const [dietaryType, setDietaryType] = useState<'veg' | 'non_veg' | 'vegan' | 'mixed'>('veg');
+  const [allergens, setAllergens] = useState('');
+  const [packaging, setPackaging] = useState('');
+  const [qualityNotes, setQualityNotes] = useState('');
   const [operatorReviewed, setOperatorReviewed] = useState(false);
 
   // Propose / Reject / Schedule Modals
@@ -93,6 +98,21 @@ export default function CommunityConnectPage() {
   const [scheduleReq, setScheduleReq] = useState<any | null>(null);
   const [scheduleTime, setScheduleTime] = useState('');
   const [scheduleInstructions, setScheduleInstructions] = useState('');
+  const [demoMapPreview, setDemoMapPreview] = useState<any | null>(null);
+  const [loadingMapPreview, setLoadingMapPreview] = useState(false);
+
+  const openDemoMapPreview = async (listingId: string) => {
+    setLoadingMapPreview(true);
+    setError(null);
+    try {
+      const res = await api.get<{ data: any }>(`/v1/community/demo-map-preview/${listingId}`);
+      setDemoMapPreview(res.data);
+    } catch (err: any) {
+      setError(err.message || 'Unable to load demo map preview');
+    } finally {
+      setLoadingMapPreview(false);
+    }
+  };
 
   const [ngoSearch, setNgoSearch] = useState('');
   const [listingStateFilter, setListingStateFilter] = useState('');
@@ -150,6 +170,10 @@ export default function CommunityConnectPage() {
         handlingInfo,
         collectionInstructions,
         contactPerson,
+        dietaryType,
+        allergens,
+        packaging,
+        qualityNotes,
         operatorReviewed,
         publishNow,
       });
@@ -399,17 +423,30 @@ export default function CommunityConnectPage() {
                               : 'Visible to verified NGOs in your city/service area.'}
                           </span>
                         </div>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={async () => {
-                            await api.patch(`/v1/community/listings/${card.id}`, { action: 'cancel' });
-                            setSuccess('Listing cancelled.');
-                            await loadData();
-                          }}
-                        >
-                          Cancel Listing
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {(activeOrg?.name?.includes('[Sample') || activeOrg?.slug?.includes('demo') || card.restaurantName?.includes('[Sample')) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={loadingMapPreview}
+                              onClick={() => openDemoMapPreview(card.id || card.listingId)}
+                            >
+                              <Navigation className="w-3.5 h-3.5 mr-1 text-forest-700" />
+                              Live Map (Demo)
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={async () => {
+                              await api.patch(`/v1/community/listings/${card.id}`, { action: 'cancel' });
+                              setSuccess('Listing cancelled.');
+                              await loadData();
+                            }}
+                          >
+                            Cancel Listing
+                          </Button>
+                        </div>
                       </div>
                     ) : (
                       <div className="space-y-2.5">
@@ -786,7 +823,41 @@ export default function CommunityConnectPage() {
                   value={contactPerson}
                   onChange={(e) => setContactPerson(e.target.value)}
                 />
+                <Select
+                  label="Dietary Classification"
+                  value={dietaryType}
+                  onChange={(e) => setDietaryType(e.target.value as any)}
+                  options={[
+                    { value: 'veg', label: 'Vegetarian' },
+                    { value: 'non_veg', label: 'Non-Vegetarian' },
+                    { value: 'vegan', label: 'Vegan' },
+                    { value: 'mixed', label: 'Mixed' },
+                  ]}
+                />
+                <Input
+                  label="Known Allergens"
+                  placeholder="e.g. Dairy, Nuts, Gluten, None"
+                  value={allergens}
+                  onChange={(e) => setAllergens(e.target.value)}
+                />
+                <Input
+                  label="Packaging Details"
+                  placeholder="e.g. Sealed food-grade trays"
+                  value={packaging}
+                  onChange={(e) => setPackaging(e.target.value)}
+                />
+                <Input
+                  label="Pickup Instructions"
+                  value={collectionInstructions}
+                  onChange={(e) => setCollectionInstructions(e.target.value)}
+                />
               </div>
+              <Input
+                label="Quality &amp; Handling Notes"
+                placeholder="Temperature, freshness & handling notes..."
+                value={qualityNotes}
+                onChange={(e) => setQualityNotes(e.target.value)}
+              />
               <div className="flex justify-between gap-2">
                 <Button type="button" variant="outline" onClick={() => setPublishStep(0)}>
                   Back
@@ -916,6 +987,26 @@ export default function CommunityConnectPage() {
             <Button type="submit">Confirm Pickup Schedule</Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Instant Demo Mapbox Preview Modal */}
+      <Modal
+        isOpen={Boolean(demoMapPreview)}
+        onClose={() => setDemoMapPreview(null)}
+        title={`Live Pickup Route Preview: ${demoMapPreview?.foodName || ''}`}
+        size="xl"
+      >
+        {demoMapPreview && (
+          <CollectionMap
+            restaurantName={demoMapPreview.restaurantName}
+            ngoName={demoMapPreview.ngoName}
+            pickupLocation={demoMapPreview.pickupLocation}
+            routeInfo={demoMapPreview.routeInfo}
+            mapboxToken={demoMapPreview.mapboxPublicToken}
+            demoTracking={demoMapPreview.demoTracking}
+            currentStatus="en_route"
+          />
+        )}
       </Modal>
     </div>
   );
