@@ -23,7 +23,7 @@ describe('Phase 5: Dashboard Analytics & Reports Integration', () => {
     const res1 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Marcus',
       email: 'marcus@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Marcus Brasserie',
     });
     userToken = res1.body.token;
@@ -33,7 +33,7 @@ describe('Phase 5: Dashboard Analytics & Reports Integration', () => {
     const res2 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Nina',
       email: 'nina@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Nina Bakery',
     });
     otherOrgToken = res2.body.token;

@@ -75,10 +75,19 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const errObj = typeof body?.error === 'object' && body?.error !== null ? body.error : null;
-    const rawDetails = errObj?.details ?? body?.details;
-    const detailMsg = Array.isArray(rawDetails) && rawDetails.length > 0
-      ? rawDetails.map((d: any) => d?.message).filter(Boolean).join(', ')
-      : '';
+    const rawDetails = errObj?.fieldErrors ?? errObj?.details ?? body?.details;
+    let detailMsg = '';
+    if (Array.isArray(rawDetails) && rawDetails.length > 0) {
+      detailMsg = rawDetails
+        .map((d: any) => (d?.path ? `${d.path}: ${d.message}` : d?.message))
+        .filter(Boolean)
+        .join('; ');
+    } else if (rawDetails && typeof rawDetails === 'object') {
+      detailMsg = Object.entries(rawDetails)
+        .flatMap(([k, v]) => (Array.isArray(v) ? v.map((m) => `${k}: ${m}`) : []))
+        .filter(Boolean)
+        .join('; ');
+    }
     const errorMsg =
       detailMsg ||
       errObj?.message ||

@@ -22,7 +22,7 @@ describe('Phase 6: Advisory Insights Integration', () => {
     const res1 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Oliver',
       email: 'oliver@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Oliver Kitchen',
     });
     userToken = res1.body.token;
@@ -32,7 +32,7 @@ describe('Phase 6: Advisory Insights Integration', () => {
     const res2 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Paula',
       email: 'paula@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Paula Diner',
     });
     otherOrgToken = res2.body.token;

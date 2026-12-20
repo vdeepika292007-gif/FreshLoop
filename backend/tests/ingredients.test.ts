@@ -23,7 +23,7 @@ describe('Phase 2: Ingredient Catalogue Integration', () => {
     const ownerRes = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Gordon',
       email: 'gordon@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Savoy Grill',
     });
     ownerToken = ownerRes.body.token;
@@ -33,7 +33,7 @@ describe('Phase 2: Ingredient Catalogue Integration', () => {
     const staffRes = await request(app).post('/api/v1/auth/signup').send({
       name: 'Staff Sammy',
       email: 'sammy@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
     });
     staffToken = staffRes.body.token;
     const staffUser = await UserModel.findOne({ email: 'sammy@test-freshloop.com' });
@@ -50,7 +50,7 @@ describe('Phase 2: Ingredient Catalogue Integration', () => {
     const otherRes = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Pierre',
       email: 'pierre@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Le Bistro',
     });
     otherOrgToken = otherRes.body.token;

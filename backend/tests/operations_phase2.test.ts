@@ -35,7 +35,7 @@ describe('Phase 2: Documents, Purchasing, Receiving, Spot-Count & Day Close', ()
     const resA = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase2 Owner A',
       email: `p2-a-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase2 Kitchen A ${ts}`,
     });
     tokenA = resA.body.token;
@@ -46,7 +46,7 @@ describe('Phase 2: Documents, Purchasing, Receiving, Spot-Count & Day Close', ()
     const resB = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase2 Owner B',
       email: `p2-b-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase2 Kitchen B ${ts}`,
     });
     tokenB = resB.body.token;

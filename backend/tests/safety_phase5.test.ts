@@ -23,7 +23,7 @@ describe('Phase 5: Cold-Room Guard, Hold-Clock, Frying Oil, Compliance Binder & 
     const res = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase5 Owner',
       email: `p5-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase5 Kitchen ${ts}`,
     });
     token = res.body.token;

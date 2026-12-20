@@ -23,7 +23,7 @@ describe('Phase 4: Waste Logging & Recorded-Date Alerts Integration', () => {
     const res = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Daniel',
       email: 'daniel@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Daniel Bistro',
     });
     userToken = res.body.token;

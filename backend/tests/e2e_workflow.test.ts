@@ -41,7 +41,7 @@ describe('Phase 7: End-to-End Operational Lifecycle & Security Verification', ()
     const res = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Laurent',
       email: 'laurent@e2e-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Laurent Fine Dining',
     });
 
@@ -194,7 +194,7 @@ describe('Phase 7: End-to-End Operational Lifecycle & Security Verification', ()
     const resIntruder = await request(app).post('/api/v1/auth/signup').send({
       name: 'Intruder Dave',
       email: 'dave@e2e-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Dave Cafe',
     });
     intruderToken = resIntruder.body.token;

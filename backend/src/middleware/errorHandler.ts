@@ -58,6 +58,10 @@ export function errorHandler(
   const requestId = req.headers['x-request-id'] || 'unknown';
 
   if (err instanceof ZodError) {
+    const fieldErrors = err.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    }));
     res.status(400).json({
       success: false,
       message: 'One or more fields failed validation',
@@ -65,6 +69,7 @@ export function errorHandler(
         code: 'VALIDATION_ERROR',
         message: 'One or more fields failed validation',
         details: err.flatten().fieldErrors,
+        fieldErrors,
         requestId,
       },
     });

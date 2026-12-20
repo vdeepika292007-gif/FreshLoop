@@ -100,7 +100,7 @@ describe('Phase 11: NGO Live GPS Sharing, Permission States & Participant Isolat
     const realRestSignup = await request(app).post('/api/v1/auth/signup').send({
       name: 'Real Owner',
       email: `real.rest.${Date.now()}@example.com`,
-      password: 'FreshLoopTestOnly#2026',
+      password: 'Password123!',
       organizationName: `Real Kitchen ${Date.now()}`,
       organizationType: 'restaurant',
     });

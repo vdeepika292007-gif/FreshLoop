@@ -35,7 +35,7 @@ describe('Phase 3: Leak Radar, Today\'s 3 Moves, Price Spikes, Scorecard & Prep 
     const signup = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase3 Owner',
       email: `p3-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase3 Bistro ${ts}`,
     });
     token = signup.body.token;

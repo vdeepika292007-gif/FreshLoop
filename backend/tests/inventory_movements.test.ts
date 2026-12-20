@@ -24,7 +24,7 @@ describe('Phase 3: Inventory Batches & Stock Movements Integration', () => {
     const res1 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Manager Marco',
       email: 'marco@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Trattoria Marco',
     });
     userToken = res1.body.token;
@@ -34,7 +34,7 @@ describe('Phase 3: Inventory Batches & Stock Movements Integration', () => {
     const res2 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Chef Chloe',
       email: 'chloe@test-freshloop.com',
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: 'Café Chloe',
     });
     otherOrgToken = res2.body.token;

@@ -23,7 +23,7 @@ export const AppLayout: React.FC = () => {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/" replace />;
   }
 
   if (activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org') {

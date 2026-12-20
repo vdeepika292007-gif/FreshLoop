@@ -101,7 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setActiveOrg(null);
     setOrganizations([]);
-    navigate('/login');
+    navigate('/', { replace: true });
   };
 
   const switchOrganization = (orgId: string) => {

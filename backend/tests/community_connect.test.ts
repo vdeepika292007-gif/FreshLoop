@@ -37,7 +37,7 @@ describe('Community Connect: Two-Sided Restaurant <-> NGO Ecosystem', () => {
     const r1 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Rest1 Owner',
       email: `cc-r1-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Green Bistro ${ts}`,
     });
     rest1Token = r1.body.token;
@@ -48,7 +48,7 @@ describe('Community Connect: Two-Sided Restaurant <-> NGO Ecosystem', () => {
     const r2 = await request(app).post('/api/v1/auth/signup').send({
       name: 'Rest2 Owner',
       email: `cc-r2-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Other Hotel ${ts}`,
     });
     rest2Token = r2.body.token;
@@ -59,7 +59,7 @@ describe('Community Connect: Two-Sided Restaurant <-> NGO Ecosystem', () => {
     const n1 = await request(app).post('/api/v1/auth/ngo-signup').send({
       name: 'NGO1 Lead',
       email: `cc-n1-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Hope Kitchen ${ts}`,
       phone: '+91-9800000001',
       address: '100ft Rd, Indiranagar',
@@ -76,7 +76,7 @@ describe('Community Connect: Two-Sided Restaurant <-> NGO Ecosystem', () => {
     const n2 = await request(app).post('/api/v1/auth/ngo-signup').send({
       name: 'NGO2 Lead',
       email: `cc-n2-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Helping Hands ${ts}`,
       phone: '+91-9800000002',
       address: 'Koramangala',

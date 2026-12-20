@@ -26,7 +26,7 @@ describe('Phase 4: Surplus Router, Partners, Leftovers & Sustainability', () => 
     const res = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase4 Owner',
       email: `p4-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase4 Kitchen ${ts}`,
     });
     token = res.body.token;

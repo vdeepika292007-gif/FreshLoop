@@ -29,7 +29,7 @@ describe('Phase 0: Security, Isolation, Permissions & Idempotency', () => {
     const resA = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase0 Owner A',
       email: `phase0-a-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase0 Kitchen A ${ts}`,
     });
     orgAToken = resA.body.token;
@@ -40,7 +40,7 @@ describe('Phase 0: Security, Isolation, Permissions & Idempotency', () => {
     const resB = await request(app).post('/api/v1/auth/signup').send({
       name: 'Phase0 Owner B',
       email: `phase0-b-${ts}@example.com`,
-      password: '[REDACTED_DEMO_PASSWORD]',
+      password: 'Password123!',
       organizationName: `Phase0 Kitchen B ${ts}`,
     });
     orgBToken = resB.body.token;

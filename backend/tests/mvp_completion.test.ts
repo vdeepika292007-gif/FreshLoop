@@ -28,7 +28,7 @@ describe('MVP Completion: Branches, Transfers, Suppliers, Recipes, AI Assistant 
     const signupRes = await request(app).post('/api/v1/auth/signup').send({
       name: 'MVP Owner',
       email: 'owner@mvp-test.com',
-      password: 'FreshLoopTestOnly#2026',
+      password: 'Password123!',
       organizationName: 'MVP Bistro',
     });
 

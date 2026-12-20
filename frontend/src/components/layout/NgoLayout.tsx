@@ -18,7 +18,7 @@ export const NgoLayout: React.FC = () => {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/" replace />;
 
   const isNgo = activeOrg?.organizationType === 'ngo' || activeOrg?.organizationType === 'community_org';
   if (!isNgo) return <Navigate to="/app/dashboard" replace />;
