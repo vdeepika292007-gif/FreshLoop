@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { getAuthCookieOptions } from '../src/modules/auth/auth.routes.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 import { UserModel } from '../src/modules/auth/User.model.js';
 import { OrganizationModel } from '../src/modules/organizations/Organization.model.js';
@@ -31,7 +32,7 @@ describe('Phase 1: Authentication & Organizations Integration', () => {
       .send({
         name: 'Chef Alice',
         email: 'alice@test-freshloop.com',
-        password: '[REDACTED_DEMO_PASSWORD]',
+        password: 'Password123!',
         organizationName: 'Bistro Alice',
       });
 
@@ -51,7 +52,7 @@ describe('Phase 1: Authentication & Organizations Integration', () => {
       .post('/api/v1/auth/login')
       .send({
         email: 'alice@test-freshloop.com',
-        password: '[REDACTED_DEMO_PASSWORD]',
+        password: 'Password123!',
       });
 
     expect(res.status).toBe(200);
@@ -67,7 +68,7 @@ describe('Phase 1: Authentication & Organizations Integration', () => {
       .send({
         name: 'Bob Baker',
         email: 'bob@test-freshloop.com',
-        password: '[REDACTED_DEMO_PASSWORD]',
+        password: 'Password123!',
         organizationName: 'Bakehouse Bob',
       });
 
@@ -147,5 +148,20 @@ describe('Phase 1: Authentication & Organizations Integration', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.name).toBe('Bistro Alice & Co.');
     expect(res.body.data.settings.reminderLeadDays).toBe(5);
+  });
+
+  it('9. Auth cookie options use SameSite=None and Secure=true in production, SameSite=Lax in development', () => {
+    expect(getAuthCookieOptions('production')).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/',
+    });
+    expect(getAuthCookieOptions('development')).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/',
+    });
   });
 });

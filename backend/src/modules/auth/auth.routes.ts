@@ -53,14 +53,21 @@ const profileUpdateSchema = z.object({
   avatarUrl: z.string().url().optional().or(z.literal('')),
 });
 
+export function getAuthCookieOptions(nodeEnv: string = env.NODE_ENV) {
+  const isProduction = nodeEnv === 'production';
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
+    path: '/',
+  };
+}
+
 // Helper to set cookie
 function setAuthCookie(res: Response, token: string) {
   res.cookie('freshloop_token', token, {
-    httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    ...getAuthCookieOptions(),
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    path: '/',
   });
 }
 
@@ -311,7 +318,7 @@ authRouter.post('/login', authLimiter, async (req: Request, res: Response, next:
 });
 
 authRouter.post('/logout', (req: Request, res: Response) => {
-  res.clearCookie('freshloop_token', { path: '/' });
+  res.clearCookie('freshloop_token', getAuthCookieOptions());
   res.json({ success: true, message: 'Logged out successfully' });
 });
 

@@ -40,6 +40,9 @@ import { communityRouter } from './modules/community/community.routes.js';
 export function createApp(): Express {
   const app = express();
 
+  // Trust reverse proxy (e.g. Render) for accurate client IP & HTTPS protocol detection
+  app.set('trust proxy', 1);
+
   // Disable ETag caching on dynamic API JSON so inventory/dashboard never serves stale 304 responses
   app.set('etag', false);
 
@@ -47,7 +50,8 @@ export function createApp(): Express {
   app.use(helmet());
 
   // CORS configuration supporting env.FRONTEND_URL and local dev origins (5173, 5174, etc.)
-  const allowedOrigins = [env.FRONTEND_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'];
+  const normalizedFrontendUrl = env.FRONTEND_URL.replace(/\/+$/, '');
+  const allowedOrigins = [normalizedFrontendUrl, 'http://localhost:5173', 'http://127.0.0.1:5173'];
   const localOriginRegex = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
   app.use(
