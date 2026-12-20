@@ -6,7 +6,15 @@ FreshLoop is a full-stack Food Operations Intelligence and Sustainability Platfo
 
 **Repository:** [https://github.com/vdeepika292007-gif/FreshLoop](https://github.com/vdeepika292007-gif/FreshLoop)
 
----
+## 🌐 Live Demo
+
+**FreshLoop is deployed and available online!**
+
+Visit the live application:
+
+👉 https://freshloop-app.vercel.app/
+
+
 
 ## Table of Contents
 
